@@ -195,8 +195,8 @@ func TestBuffTimerManagerIncludesManusEnergyDrink(t *testing.T) {
 	if _, ok := targetOnlyNotificationBuffs[835]; ok {
 		t.Fatal("buff 835 must be monitored on the player, not as a boss debuff")
 	}
-	if got := mgr.getNotifyThreshold(835); got != 30 {
-		t.Fatalf("buff 835 notify threshold = %d, want 30", got)
+	if got := mgr.getNotifyThreshold(835); got != 2 {
+		t.Fatalf("buff 835 notify threshold = %d, want 2", got)
 	}
 	// The normal drink lasts 10 minutes and the enhanced one 20 minutes; they
 	// share condition 835, so the fallback has to cover the shorter one.

@@ -156,6 +156,7 @@ func NewBuffTimerManagerWithVolume(ctx context.Context, selfId string, getSoundV
 			63:   30,
 			1121: 30,
 			1150: 30,
+			835:  2, // 马纽斯功能饮料（含强化版）剩 2 秒时提醒
 		},
 		ctx:             ctx,
 		notifyThreshold: 30,
