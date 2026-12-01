@@ -15,31 +15,39 @@ import {
 import { useAppStore } from '../stores/app'
 
 const appStore = useAppStore()
-const dpsTabs = new Set(['bySkill', 'taken', 'history', 'timeline'])
-const tradeTabs = new Set(['tradeFerry', 'tradeBarter', 'tradeSmuggler'])
-const lastDpsTab = ref(dpsTabs.has(appStore.activeTab) ? appStore.activeTab : 'bySkill')
-const lastTradeTab = ref(tradeTabs.has(appStore.activeTab) ? appStore.activeTab : 'tradeFerry')
+// Pages with secondary tabs: the page's tabs, the first being its default.
+const pageTabs: Record<string, string[]> = {
+  dps: ['bySkill', 'taken', 'history', 'timeline'],
+  buff: ['buffTimer', 'buffCustom'],
+  trade: ['tradeFerry', 'tradeBarter', 'tradeSmuggler'],
+}
+// The tab each of those pages was last on, so returning to a page restores it.
+const lastTabs = ref<Record<string, string>>({})
+
+function pageOfTab(tab: string) {
+  return Object.keys(pageTabs).find(page => pageTabs[page].includes(tab)) ?? tab
+}
 
 const navigation = [
   { name: 'home', title: '首页', icon: mdiHome },
   { name: 'dps', title: 'DPS统计', icon: mdiSwordCross },
   { name: 'entities', title: '角色列表', icon: mdiAccountGroupOutline },
-  { name: 'buffTimer', title: 'Buff通知', icon: mdiBellRingOutline },
+  { name: 'buff', title: 'Buff通知', icon: mdiBellRingOutline },
   { name: 'farm', title: '塔汀农场', icon: mdiSproutOutline },
   { name: 'trade', title: '贸易助手', icon: mdiTruckCargoContainer },
   { name: 'equipment', title: '装备耐久', icon: mdiTshirtCrew },
   { name: 'inventory', title: '背包管理', icon: mdiBagPersonalOutline },
 ]
 
-const activePage = computed(() => dpsTabs.has(appStore.activeTab) ? 'dps' : tradeTabs.has(appStore.activeTab) ? 'trade' : appStore.activeTab)
+const activePage = computed(() => pageOfTab(appStore.activeTab))
 
 watch(() => appStore.activeTab, (tab) => {
-  if (dpsTabs.has(tab)) lastDpsTab.value = tab
-  if (tradeTabs.has(tab)) lastTradeTab.value = tab
-})
+  const page = pageOfTab(tab)
+  if (page in pageTabs) lastTabs.value[page] = tab
+}, { immediate: true })
 
 function selectPage(name: string) {
-  appStore.setActiveTab(name === 'dps' ? lastDpsTab.value : name === 'trade' ? lastTradeTab.value : name)
+  appStore.setActiveTab(name in pageTabs ? lastTabs.value[name] ?? pageTabs[name][0] : name)
 }
 </script>
 

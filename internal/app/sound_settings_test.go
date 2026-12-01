@@ -1,6 +1,25 @@
 package app
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+func TestSoundVolumeReadableWhileAppLocked(t *testing.T) {
+	a := NewApp()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	done := make(chan int, 1)
+	go func() { done <- a.GetSoundVolume() }()
+	select {
+	case got := <-done:
+		if got != defaultSoundVolume {
+			t.Fatalf("sound volume = %d, want %d", got, defaultSoundVolume)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("GetSoundVolume blocked on a.mu")
+	}
+}
 
 func TestSoundVolumeDefaultsAndPersistence(t *testing.T) {
 	t.Setenv("MABI_WORK_DIR", t.TempDir())

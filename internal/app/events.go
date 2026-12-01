@@ -28,6 +28,9 @@ func (a *App) restorePersistentConditions(characterData *packet.CharacterDataPac
 	}
 
 	a.setSelfInfo(entityID, characterData.Name)
+	// Must run before the events below, which would otherwise announce the
+	// persistent statuses to custom rules as newly gained.
+	a.restoreCustomBuffConditions(characterData)
 	for _, condition := range characterData.Conditions {
 		if condition == nil || !isChannelPersistentStatus(condition.CCId) || condition.Duration <= 0 {
 			continue
@@ -99,6 +102,7 @@ func (a *App) addConditionEvent(entityId uint64, conditionId uint32, isEnable bo
 			a.buffTimerMgr.StopTimer(entityId, conditionId)
 		}
 	}
+	a.notifyCustomBuffUnsafe(entityId, conditionId, isEnable, disableAt, duration, false)
 
 	entityRaceID := a.getEntityRaceIDUnsafe(entityIdStr)
 	entityIsPC := entityRaceID >= 0 && isPC(entityRaceID)

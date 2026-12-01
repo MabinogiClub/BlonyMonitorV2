@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"blonymonitorv2/db"
@@ -98,7 +99,8 @@ type App struct {
 	captureNic                  string
 	clickThrough                bool
 	opacity                     int
-	soundVolume                 int
+	// Read without a.mu: sound callbacks run while status handlers hold it.
+	soundVolume                 atomic.Int32
 	alwaysOnTop                 bool
 	maskSelfName                bool
 	currentDungeon              *DungeonInfo
@@ -122,6 +124,7 @@ type App struct {
 	rankingConsentRequestMu     sync.Mutex
 	rankingConsentSyncKey       string
 	buffTimerMgr                *BuffTimerManager
+	customBuffMgr               *CustomBuffManager
 	farmMgr                     *FarmManager
 	farmSoundPlayer             *farmSoundPlayer
 	farmRecommendationMgr       *farmRecommendationManager
@@ -147,7 +150,7 @@ type App struct {
 
 // NewApp ?????
 func NewApp() *App {
-	return &App{
+	a := &App{
 		entities:                make(map[string]*EntityInfo),
 		creatureLib:             make(map[string]string),
 		damages:                 make([]DamageRecord, 0),
@@ -184,8 +187,9 @@ func NewApp() *App {
 		lifeCoinBalanceKnown:    make(map[string]bool),
 		lifeCoinPending:         make(map[string]*lifeCoinPendingSync),
 		opacity:                 100,
-		soundVolume:             defaultSoundVolume,
 	}
+	a.soundVolume.Store(defaultSoundVolume)
+	return a
 }
 
 // Startup ???????
@@ -202,7 +206,7 @@ func (a *App) Startup(ctx context.Context) {
 	}
 
 	a.dpsRefreshSettings = loadDPSRefreshSettings()
-	a.soundVolume = loadSoundVolume()
+	a.soundVolume.Store(int32(loadSoundVolume()))
 	a.maskSelfName = loadDisplaySettings().MaskSelfName
 	a.dpsUpdateThrottler = NewDPSUpdateThrottler(a, time.Duration(a.dpsRefreshSettings.BackendIntervalMS)*time.Millisecond)
 	a.attackerTimerMgr = NewAttackerTimerManager(a)
@@ -234,6 +238,8 @@ func (a *App) Startup(ctx context.Context) {
 	a.farmRecommendationMgr = newFarmRecommendationManager()
 
 	db.InitDB()
+	// Rule names are refreshed from the client tables, so this needs the database.
+	a.customBuffMgr = NewCustomBuffManager(a.GetSoundVolume)
 	if store, err := inventory.Open(""); err != nil {
 		logger.Printf("[Inventory] open database failed: %v", err)
 	} else {

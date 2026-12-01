@@ -64,6 +64,41 @@ func GetAllConditionIcons() map[int]string {
 	return result
 }
 
+// ConditionCatalogEntry describes one status the user can pick for a custom
+// reminder.
+type ConditionCatalogEntry struct {
+	ConditionID int    `db:"ConditionID" json:"id"`
+	LocalName   string `db:"ConditionLocalName" json:"name"`
+	EngName     string `db:"ConditionEngName" json:"engName"`
+	Description string `db:"Description" json:"description"`
+}
+
+// GetConditionCatalog lists every status in ConditionID order.
+func GetConditionCatalog() []ConditionCatalogEntry {
+	if DB == nil {
+		return nil
+	}
+	const columns = "c.ConditionID, COALESCE(c.ConditionEngName, '') AS ConditionEngName, " +
+		"COALESCE(c.ConditionLocalName, '') AS ConditionLocalName"
+
+	var entries []ConditionCatalogEntry
+	err := DB.Select(&entries, "SELECT "+columns+", COALESCE(d.Description, '') AS Description "+
+		"FROM CharacterCondition c "+
+		"LEFT JOIN CharacterConditionDescription d ON d.ConditionID = c.ConditionID "+
+		"ORDER BY c.ConditionID")
+	if err == nil {
+		return entries
+	}
+
+	// A mabidata.db built before the description table existed still has names.
+	entries = nil
+	if err := DB.Select(&entries, "SELECT "+columns+", '' AS Description "+
+		"FROM CharacterCondition c ORDER BY c.ConditionID"); err != nil {
+		return nil
+	}
+	return entries
+}
+
 func GetAllCondition() map[int]string {
 	rows, err := DB.Queryx("SELECT * FROM CharacterCondition")
 	if err != nil {

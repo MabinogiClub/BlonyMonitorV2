@@ -29,6 +29,7 @@ func (a *App) observeServerConnection(ip string, port uint16, connectionChanged 
 	a.serverPort = port
 	a.channelName = channelName
 	buffTimerMgr := a.buffTimerMgr
+	customBuffMgr := a.customBuffMgr
 	a.mu.Unlock()
 
 	if changed && a.ctx != nil {
@@ -36,6 +37,9 @@ func (a *App) observeServerConnection(ip string, port uint16, connectionChanged 
 	}
 	if changed && buffTimerMgr != nil {
 		buffTimerMgr.ResetForChannelChange()
+	}
+	if changed && customBuffMgr != nil {
+		customBuffMgr.ResetForChannelChange()
 	}
 	return channelName, previousChannelName, changed
 }

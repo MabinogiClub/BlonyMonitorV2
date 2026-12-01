@@ -112,6 +112,13 @@ func remainingDurationSeconds(disableAt int64, packetAt time.Time) int64 {
 	return (remainingMilliseconds + 999) / 1000
 }
 
+// RemainingSecondsUntil returns how long a condition still lasts at the given
+// local time, or 0 when disableAt is not an end time. Unlike a duration taken
+// from the packet details it depends on the capture host's clock.
+func RemainingSecondsUntil(disableAt int64, at time.Time) int64 {
+	return remainingDurationSeconds(disableAt, at)
+}
+
 type CharacterConditionPacket struct {
 	Id        uint64
 	IsEnable  bool

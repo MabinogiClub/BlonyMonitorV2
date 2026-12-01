@@ -445,6 +445,9 @@ func (a *App) processPacket(pkt *packet.GamePacket) {
 	case opcodeEntityRemove:
 		a.clearBossHP(strconv.FormatUint(pkt.Id, 10))
 		a.endStatusIntervalsForEntity(pkt.Id, nowCentiseconds())
+		if a.customBuffMgr != nil {
+			a.customBuffMgr.ForgetEntity(pkt.Id)
+		}
 
 	case opcodeCombatAction:
 		pack, err := packet.ParseCombatActionPackPacket(pkt)

@@ -78,6 +78,8 @@ func (a *App) addEntity(entity *packet.EntityInfo) {
 	a.absorbSyntheticEquipmentEntityUnsafe(a.entities[idStr])
 	for _, conditionID := range conditions {
 		a.ensureAppearedStatusUnsafe(entity, conditionID, eventAt)
+		// Statuses an entity already has when it comes into view.
+		a.notifyCustomBuffUnsafe(entity.Id, conditionID, true, entity.CharacterConditionMap[conditionID].DisableAt, 0, true)
 	}
 
 	if !exists {

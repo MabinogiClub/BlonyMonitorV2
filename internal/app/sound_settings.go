@@ -56,17 +56,13 @@ func (a *App) SetSoundVolume(volume int) error {
 	if err := saveSoundVolume(volume); err != nil {
 		return fmt.Errorf("save sound volume: %w", err)
 	}
-	a.mu.Lock()
-	a.soundVolume = volume
-	a.mu.Unlock()
+	a.soundVolume.Store(int32(volume))
 	return nil
 }
 
 // GetSoundVolume returns the volume for Buff and farm reminder sounds.
 func (a *App) GetSoundVolume() int {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.soundVolume
+	return int(a.soundVolume.Load())
 }
 
 // PlaySoundPreview plays a real reminder sound at the current volume.

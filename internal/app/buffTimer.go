@@ -491,11 +491,17 @@ var (
 )
 
 func playWavFile(audioFile string, volume int) {
-	audioData, duration, err := prepareWavPlayback(audioFile, volume)
+	source, err := os.ReadFile(audioFile)
 	if err != nil {
 		logger.Printf("[Audio] 读取音效失败: %s, error: %v", audioFile, err)
 		return
 	}
+	playWavData(audioFile, source, volume)
+}
+
+// playWavData plays an in-memory WAV; audioFile only labels the log lines.
+func playWavData(audioFile string, source []byte, volume int) {
+	audioData, duration := prepareWavData(source, volume)
 	if len(audioData) == 0 {
 		logger.Printf("[Audio] 音效文件为空: %s", audioFile)
 		return
@@ -534,8 +540,15 @@ func prepareWavPlayback(audioFile string, volume int) ([]byte, time.Duration, er
 	if err != nil {
 		return nil, 0, err
 	}
+	scaledData, duration := prepareWavData(audioData, volume)
+	return scaledData, duration, nil
+}
+
+// prepareWavData returns the bytes to play at the given volume and how long
+// they last. Only 16-bit PCM is scaled; other encodings play unchanged.
+func prepareWavData(audioData []byte, volume int) ([]byte, time.Duration) {
 	if len(audioData) < 12 || string(audioData[:4]) != "RIFF" || string(audioData[8:12]) != "WAVE" {
-		return audioData, 30 * time.Second, nil
+		return audioData, 30 * time.Second
 	}
 
 	var (
@@ -574,7 +587,7 @@ func prepareWavPlayback(audioFile string, volume int) ([]byte, time.Duration, er
 		duration = time.Duration(dataLength) * time.Second / time.Duration(byteRate)
 	}
 	if volume == defaultSoundVolume || dataLength == 0 || audioFormat != 1 || bitsPerSample != 16 {
-		return audioData, duration, nil
+		return audioData, duration
 	}
 
 	scaledData := append([]byte(nil), audioData...)
@@ -584,7 +597,7 @@ func prepareWavPlayback(audioFile string, volume int) ([]byte, time.Duration, er
 		scaledSample := int16(int32(sample) * int32(volume) / defaultSoundVolume)
 		binary.LittleEndian.PutUint16(scaledData[offset:offset+2], uint16(scaledSample))
 	}
-	return scaledData, duration, nil
+	return scaledData, duration
 }
 
 // SetNotifyThreshold 设置通知阈值（秒）

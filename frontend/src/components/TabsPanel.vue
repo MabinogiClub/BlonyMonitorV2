@@ -8,6 +8,7 @@ import HistoryView from '../views/HistoryView.vue'
 import TimelineView from '../views/TimelineView.vue'
 import EntitiesView from '../views/EntitiesView.vue'
 import BuffTimerView from '../views/BuffTimerView.vue'
+import BuffCustomView from '../views/BuffCustomView.vue'
 import FarmView from '../views/FarmView.vue'
 import EquipmentView from '../views/EquipmentView.vue'
 import InventoryView from '../views/InventoryView.vue'
@@ -20,21 +21,30 @@ const dpsTabs = [
   { name: 'history', title: '历史记录' },
   { name: 'timeline', title: '玩家时间轴' },
 ]
+const buffTabs = [
+  { name: 'buffTimer', title: '默认配置' },
+  { name: 'buffCustom', title: '自定义配置' },
+]
 const tradeTabs = [
   { name: 'tradeFerry', title: '商船时间表' },
   { name: 'tradeBarter', title: '以物换物' },
   { name: 'tradeSmuggler', title: '走私商人' },
 ]
-const isDpsPage = computed(() => dpsTabs.some(tab => tab.name === appStore.activeTab))
+const secondaryTabGroups = [
+  { label: 'DPS统计', tabs: dpsTabs },
+  { label: 'Buff通知', tabs: buffTabs },
+  { label: '贸易助手', tabs: tradeTabs },
+]
 const isTradePage = computed(() => tradeTabs.some(tab => tab.name === appStore.activeTab))
-const secondaryTabs = computed(() => isDpsPage.value ? dpsTabs : tradeTabs)
+const secondaryTabGroup = computed(() =>
+  secondaryTabGroups.find(group => group.tabs.some(tab => tab.name === appStore.activeTab)))
 </script>
 
 <template>
   <div class="data-panel">
-    <div v-if="isDpsPage || isTradePage" class="secondary-tabs" role="tablist" :aria-label="isDpsPage ? 'DPS统计' : '贸易助手'">
+    <div v-if="secondaryTabGroup" class="secondary-tabs" role="tablist" :aria-label="secondaryTabGroup.label">
       <button
-        v-for="tab in secondaryTabs"
+        v-for="tab in secondaryTabGroup.tabs"
         :key="tab.name"
         type="button"
         role="tab"
@@ -61,6 +71,7 @@ const secondaryTabs = computed(() => isDpsPage.value ? dpsTabs : tradeTabs)
       <TimelineView v-else-if="appStore.activeTab === 'timeline'" />
       <EntitiesView v-else-if="appStore.activeTab === 'entities'" />
       <BuffTimerView v-else-if="appStore.activeTab === 'buffTimer'" />
+      <BuffCustomView v-else-if="appStore.activeTab === 'buffCustom'" />
       <FarmView v-else-if="appStore.activeTab === 'farm'" />
       <TradeView v-else-if="isTradePage" :section="appStore.activeTab" />
       <EquipmentView v-else-if="appStore.activeTab === 'equipment'" />
