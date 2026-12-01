@@ -210,6 +210,21 @@ def skill_icons(pack_data: Path, old: sqlite3.Connection, rows: dict[str, dict[s
     return icons
 
 
+def condition_descriptions(
+    rows: dict[str, dict[str, str]],
+    values: dict[str, dict[int, str]],
+) -> list[tuple[int, str]]:
+    """Return (ConditionID, description) for conditions that have a tooltip."""
+    descriptions: list[tuple[int, str]] = []
+    for raw_id, attrs in rows.items():
+        # Tooltips use literal "\n" for line breaks; one line reads better in lists.
+        text = localized(attrs.get("Description", ""), values).replace("\\n", " ")
+        text = " ".join(text.split())
+        if text:
+            descriptions.append((int(raw_id), text))
+    return descriptions
+
+
 def replace_table(conn: sqlite3.Connection, name: str, schema: str, rows: list[tuple], columns: int) -> None:
     conn.execute(f'DROP TABLE IF EXISTS "{name}"')
     conn.execute(schema)
@@ -310,6 +325,7 @@ def build(source: Path, target: Path) -> dict[str, int]:
         condition_rows = [(int(raw_id), a.get("ConditionEngName", ""),
                            localized(a.get("ConditionLocalName", ""), condition_local))
                           for raw_id, a in condition_nodes.items()]
+        condition_description_rows = condition_descriptions(condition_nodes, condition_local)
 
         dungeon_nodes = unique_rows([dbdir / "DungeonDB.xml"], "dungeon", "name")
         dungeon_rows = [(name, localized(a.get("localname", ""), dungeon_local))
@@ -367,6 +383,11 @@ def build(source: Path, target: Path) -> dict[str, int]:
         replace_table(old, "CharacterCondition", """CREATE TABLE CharacterCondition (
             ConditionID INTEGER PRIMARY KEY, ConditionEngName TEXT, ConditionLocalName TEXT
         )""", condition_rows, 3)
+        # Kept apart from CharacterCondition so that table's three-column
+        # schema, which existing readers select with *, stays unchanged.
+        replace_table(old, "CharacterConditionDescription", """CREATE TABLE CharacterConditionDescription (
+            ConditionID INTEGER PRIMARY KEY, Description TEXT NOT NULL
+        )""", condition_description_rows, 2)
         replace_table(old, "DungeonDB", """CREATE TABLE DungeonDB (
             name TEXT PRIMARY KEY, localname TEXT
         )""", dungeon_rows, 2)
@@ -384,6 +405,7 @@ def build(source: Path, target: Path) -> dict[str, int]:
             "SkillInfo": len(skill_rows),
             "Race": len(race_rows),
             "CharacterCondition": len(condition_rows),
+            "CharacterConditionDescription": len(condition_description_rows),
             "DungeonDB": len(dungeon_rows),
             **{key: len(value) for key, value in minimap_rows.items()},
         }

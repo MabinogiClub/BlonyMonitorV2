@@ -2,7 +2,7 @@ import unittest
 
 from pathlib import Path
 
-from update_mabidata_from_pack import item_locale_score, pick_item_row, resolve_pack_file
+from update_mabidata_from_pack import condition_descriptions, item_locale_score, pick_item_row, resolve_pack_file
 
 
 class ItemSelectionTest(unittest.TestCase):
@@ -53,6 +53,28 @@ class ItemSelectionTest(unittest.TestCase):
     def test_exclusion_locale(self) -> None:
         self.assertEqual(item_locale_score("!korea", "china"), 1)
         self.assertIsNone(item_locale_score("!china", "china"))
+
+
+class ConditionDescriptionTest(unittest.TestCase):
+    def test_localizes_and_flattens_descriptions(self) -> None:
+        rows = {
+            "59": {"Description": "_LT[xml.charactercondition.7]"},
+            "60": {"Description": "_LT[xml.charactercondition.8]"},
+        }
+        values = {"charactercondition": {7: "用魔法减少伤害。", 8: "第一行\\n第二行"}}
+
+        self.assertEqual(
+            condition_descriptions(rows, values),
+            [(59, "用魔法减少伤害。"), (60, "第一行 第二行")],
+        )
+
+    def test_skips_conditions_without_a_description(self) -> None:
+        rows = {
+            "1": {},
+            "2": {"Description": "_LT[xml.charactercondition.404]"},
+        }
+
+        self.assertEqual(condition_descriptions(rows, {"charactercondition": {}}), [])
 
 
 class PackPathTest(unittest.TestCase):
