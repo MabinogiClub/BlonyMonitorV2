@@ -20,6 +20,13 @@ const (
 	dotNetUnixEpochMilliseconds = int64(62_135_596_800_000)
 	farmResourceMaximum         = 100
 	farmReadyDebounce           = 30 * time.Second
+	// The farm server clock and the local clock both drift; the 2026-11-30
+	// captures already showed them 29.7s apart. Beyond this limit a timestamp
+	// is assumed to be an old value rather than "now".
+	farmClockOffsetLimit = 2 * time.Minute
+	// Fresh samples agree to within tens of milliseconds, so a sample this
+	// far below the estimate cannot be jitter.
+	farmClockStaleTolerance = 2 * time.Second
 )
 
 type farmCropDefinition struct {
@@ -307,10 +314,15 @@ func (m *FarmManager) HandlePacket(pkt *packet.GamePacket) {
 			serverRawMS := int64(pkt.Msg[0].Data().(uint64))
 			serverWall := dotNetMillisecondsToWallTime(serverRawMS, pkt.At.Location())
 			offset := pkt.At.Sub(serverWall)
-			if offset >= -30*time.Second && offset <= 30*time.Second {
+			if offset >= -farmClockOffsetLimit && offset <= farmClockOffsetLimit {
+				// Crop timestamps are stamped by a different server clock than
+				// this packet (16s apart in the 2026-11-30 captures), so the
+				// time sync only stands in until the first crop sample and is
+				// never averaged with, or allowed to replace, crop samples.
 				m.mu.Lock()
-				m.clockOffset = offset
-				m.clockSamples = 1
+				if m.clockSamples == 0 {
+					m.clockOffset = offset
+				}
 				m.mu.Unlock()
 			}
 		}
@@ -478,8 +490,8 @@ func (m *FarmManager) handleFarmSnapshot(pkt *packet.GamePacket) bool {
 		}
 		newCrops[record.EntityID] = record
 	}
-	// 0x21394 is also used by non-farm snapshots. Only the farm variant has
-	// the farm metadata XML with a lowercase fertility attribute.
+	// The snapshot opcode is also used by non-farm snapshots. Only the farm
+	// variant has the farm metadata XML with a lowercase fertility attribute.
 	if fertility < 0 {
 		return false
 	}
@@ -891,14 +903,20 @@ func (m *FarmManager) calibrateClockLocked(packetAt time.Time, serverRawMS int64
 	}
 	serverWall := dotNetMillisecondsToWallTime(serverRawMS, packetAt.Location())
 	offset := packetAt.Sub(serverWall)
-	if offset < -30*time.Second || offset > 30*time.Second {
+	if offset < -farmClockOffsetLimit || offset > farmClockOffsetLimit {
 		return
 	}
-	if m.clockSamples == 0 {
+	// lmtime is not always "now": an update for a crop this manager has not
+	// seen yet still carries the time of its last change. Such a timestamp can
+	// only make the offset look larger, so a clearly smaller sample proves the
+	// estimate was built on a stale one and replaces it instead of being
+	// averaged in.
+	if m.clockSamples == 0 || offset < m.clockOffset-farmClockStaleTolerance {
 		m.clockOffset = offset
-	} else {
-		m.clockOffset = (m.clockOffset*time.Duration(m.clockSamples) + offset) / time.Duration(m.clockSamples+1)
+		m.clockSamples = 1
+		return
 	}
+	m.clockOffset = (m.clockOffset*time.Duration(m.clockSamples) + offset) / time.Duration(m.clockSamples+1)
 	if m.clockSamples < 9 {
 		m.clockSamples++
 	}

@@ -61,6 +61,193 @@ func TestFarmResourcePackets(t *testing.T) {
 	}
 }
 
+// Opcodes are written as literals here on purpose: the client renumbers the
+// 0x213xx block, and a stale constant silently routes a neighbouring packet to
+// the wrong handler. Layouts follow the 2026-11-30 capture, where the entity
+// list (storage level at index 2) was read as the summary and shown as
+// fertility 7.
+func TestFarmHandlesCurrentClientOpcodes(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mgr := NewFarmManager(ctx, nil, nil, nil)
+	// Server timestamps have millisecond resolution.
+	now := time.Now().Truncate(time.Millisecond)
+	raw := farmRawMilliseconds(now)
+	const ownerID = uint64(4503599638666428)
+
+	entities := make([]packet.IMessageElem, 0, 25)
+	entities = append(entities, packet.NewMessageElemInt(24))
+	for offset := uint64(0); offset < 24; offset++ {
+		entities = append(entities, packet.NewMessageElemLong(45467859530809345+offset))
+	}
+
+	mgr.HandlePacket(&packet.GamePacket{At: now, Op: 0x2139d, Msg: packet.Message{
+		packet.NewMessageElemLong(ownerID),
+		packet.NewMessageElemInt(64),
+		packet.NewMessageElemInt(3),
+		packet.NewMessageElemInt(5),
+		packet.NewMessageElemString(""),
+	}})
+	mgr.HandlePacket(&packet.GamePacket{At: now, Op: 0x21395, Msg: packet.Message{
+		packet.NewMessageElemByte(1),
+		packet.NewMessageElemInt(1),
+		packet.NewMessageElemInt(9),
+		packet.NewMessageElemLong(ownerID),
+		packet.NewMessageElemString(`<xml level="12" fertility="92" ownerName="Tester" StorageLevel="7"/>`),
+		packet.NewMessageElemInt(1),
+		packet.NewMessageElemLong(ownerID),
+		packet.NewMessageElemInt(1),
+		packet.NewMessageElemInt(49613),
+		packet.NewMessageElemString(fmt.Sprintf(`<xml onwer="%d" fieldprop="45467893890547713" itemid="5040989" support="0" lmtime="%d" supportIndex="1" Special="false" starttime="%d" Fertility="true"/>`, ownerID, raw, raw)),
+	}})
+	mgr.HandlePacket(&packet.GamePacket{At: now, Op: 0x21400, Msg: packet.Message{
+		packet.NewMessageElemLong(uint64(farmRawMilliseconds(now.Add(-13 * time.Second)))),
+	}})
+	mgr.HandlePacket(&packet.GamePacket{At: now, Op: 0x2138f, Msg: append(packet.Message{
+		packet.NewMessageElemLong(ownerID),
+		packet.NewMessageElemInt(12),
+		packet.NewMessageElemInt(100),
+		packet.NewMessageElemString("Tester"),
+		packet.NewMessageElemInt(7),
+		packet.NewMessageElemLong(63924983673264),
+		packet.NewMessageElemInt(54),
+		packet.NewMessageElemLong(63931626149256),
+		packet.NewMessageElemInt(2),
+		packet.NewMessageElemInt(1),
+		packet.NewMessageElemInt(49598),
+		packet.NewMessageElemInt(49601),
+	}, entities...)})
+	mgr.HandlePacket(&packet.GamePacket{At: now, Op: 0x2138e, Msg: append(packet.Message{
+		packet.NewMessageElemLong(ownerID),
+		packet.NewMessageElemString("Tester"),
+		packet.NewMessageElemInt(7),
+		packet.NewMessageElemInt(1),
+		packet.NewMessageElemInt(49598),
+		packet.NewMessageElemInt(49601),
+	}, entities...)})
+
+	state := mgr.State(now)
+	if !state.FertilityKnown || state.Fertility != 100 {
+		t.Fatalf("fertility = %d, known=%v, want 100", state.Fertility, state.FertilityKnown)
+	}
+	if !state.EnergyKnown || state.Energy != 64 {
+		t.Fatalf("energy = %d, known=%v, want 64", state.Energy, state.EnergyKnown)
+	}
+	if plot := state.Plots[0]; !plot.Planted || plot.CropName != "黑莓" {
+		t.Fatalf("snapshot crop was not loaded into farm 1: %#v", plot)
+	}
+	mgr.mu.RLock()
+	clockOffset := mgr.clockOffset
+	mgr.mu.RUnlock()
+	if clockOffset != 13*time.Second {
+		t.Fatalf("clock offset = %s, want 13s", clockOffset)
+	}
+}
+
+// The time sync and the crop timestamps come from server clocks that disagree
+// (13.3s and 29.7s behind the local clock in the 2026-11-30 captures). Crop
+// timers must follow the crop clock alone.
+func TestFarmClockPrefersCropTimestampsOverTimeSync(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mgr := NewFarmManager(ctx, nil, nil, nil)
+	now := time.Now().Truncate(time.Millisecond)
+	timeSync := func(at time.Time) *packet.GamePacket {
+		return &packet.GamePacket{At: at, Op: opcodeServerTimeSync, Msg: packet.Message{
+			packet.NewMessageElemLong(uint64(farmRawMilliseconds(at.Add(-13 * time.Second)))),
+		}}
+	}
+	clockOffset := func() time.Duration {
+		mgr.mu.RLock()
+		defer mgr.mu.RUnlock()
+		return mgr.clockOffset
+	}
+
+	mgr.HandlePacket(timeSync(now))
+	if got := clockOffset(); got != 13*time.Second {
+		t.Fatalf("provisional clock offset = %s, want 13s", got)
+	}
+
+	raw := farmRawMilliseconds(now.Add(-29 * time.Second))
+	planted := fmt.Sprintf(`<xml onwer="123" itemid="5041232" support="0" lmtime="%d" supportIndex="0" Special="false" starttime="%d" Fertility="false" fieldprop="456"/>`, raw, raw)
+	mgr.HandlePacket(farmCropPacket(now, 456, "seed", planted))
+	if got := clockOffset(); got != 29*time.Second {
+		t.Fatalf("clock offset after crop sample = %s, want 29s", got)
+	}
+	plot := mgr.State(now).Plots[0]
+	if plot.StartedAt != now.UnixMilli() || plot.RemainingSeconds != 12*60 {
+		t.Fatalf("crop timer = started %d (want %d), remaining %ds (want 720s)", plot.StartedAt, now.UnixMilli(), plot.RemainingSeconds)
+	}
+
+	mgr.HandlePacket(timeSync(now.Add(time.Minute)))
+	if got := clockOffset(); got != 29*time.Second {
+		t.Fatalf("later time sync replaced the crop clock: %s", got)
+	}
+}
+
+// The farm clock was 29.7s behind the local clock in the 2026-11-30 captures,
+// a hair inside the former 30s limit. Past that limit every crop sample was
+// dropped and the timers ran early.
+func TestFarmClockAcceptsOffsetBeyondThirtySeconds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mgr := NewFarmManager(ctx, nil, nil, nil)
+	now := time.Now().Truncate(time.Millisecond)
+
+	raw := farmRawMilliseconds(now.Add(-45 * time.Second))
+	planted := fmt.Sprintf(`<xml onwer="123" itemid="5041232" support="0" lmtime="%d" supportIndex="0" Special="false" starttime="%d" Fertility="false" fieldprop="456"/>`, raw, raw)
+	mgr.HandlePacket(farmCropPacket(now, 457, "seed", planted))
+
+	mgr.mu.RLock()
+	clockOffset := mgr.clockOffset
+	mgr.mu.RUnlock()
+	if clockOffset != 45*time.Second {
+		t.Fatalf("clock offset = %s, want 45s", clockOffset)
+	}
+	plot := mgr.State(now).Plots[0]
+	if plot.StartedAt != now.UnixMilli() || plot.RemainingSeconds != 12*60 {
+		t.Fatalf("crop timer = started %d (want %d), remaining %ds (want 720s)", plot.StartedAt, now.UnixMilli(), plot.RemainingSeconds)
+	}
+}
+
+// With the wider limit, the first update seen for an already growing crop can
+// pass as a sample even though its lmtime is the earlier planting time. The
+// next real action must correct the clock outright.
+func TestFarmClockReplacesStaleSampleWithFreshOne(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mgr := NewFarmManager(ctx, nil, nil, nil)
+	now := time.Now().Truncate(time.Millisecond)
+	const serverBehind = 30 * time.Second
+	cropXML := func(itemID uint32, fieldEntityID uint64, changedAt time.Time) string {
+		raw := farmRawMilliseconds(changedAt.Add(-serverBehind))
+		return fmt.Sprintf(`<xml onwer="123" itemid="%d" support="0" lmtime="%d" supportIndex="0" Special="false" starttime="%d" Fertility="false" fieldprop="%d"/>`, itemID, raw, raw, fieldEntityID)
+	}
+	clockOffset := func() time.Duration {
+		mgr.mu.RLock()
+		defer mgr.mu.RUnlock()
+		return mgr.clockOffset
+	}
+
+	// Planted 50s before monitoring began; this is a later growth update.
+	mgr.HandlePacket(farmCropPacket(now, 457, "bud", cropXML(5041232, 456, now.Add(-50*time.Second))))
+	if got := clockOffset(); got != 80*time.Second {
+		t.Fatalf("clock offset after stale sample = %s, want 80s", got)
+	}
+
+	plantedAt := now.Add(10 * time.Second)
+	mgr.HandlePacket(farmCropPacket(plantedAt, 459, "seed", cropXML(5041233, 458, plantedAt)))
+	if got := clockOffset(); got != serverBehind {
+		t.Fatalf("clock offset after fresh sample = %s, want %s", got, serverBehind)
+	}
+
+	// A timestamp older than the limit is never a sample.
+	mgr.HandlePacket(farmCropPacket(now.Add(20*time.Second), 461, "bud", cropXML(5041234, 460, now.Add(-10*time.Minute))))
+	if got := clockOffset(); got != serverBehind {
+		t.Fatalf("clock offset after out-of-range timestamp = %s, want %s", got, serverBehind)
+	}
+}
+
 func TestFarmUsageCallbacksDetectPlantingOnceAndEnergyDecreaseOnly(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -2,14 +2,17 @@ package app
 
 // 游戏数据包操作码
 const (
-	opcodeServerTimeSync       = 0x213f0
+	// The 0x213xx block is renumbered whenever the client inserts new opcodes
+	// ahead of it. These values match the 2026-11-30 client: every farm opcode
+	// moved up by one, and the time sync moved from 0x213f0 to 0x21400.
+	opcodeServerTimeSync       = 0x21400
 	opcodeFarmCropState        = 0x52d2
-	opcodeFarmEntityList       = 0x2138d
-	opcodeFarmSummary          = 0x2138e
-	opcodeFarmSnapshot         = 0x21394
-	opcodeFarmDelivery         = 0x21398
-	opcodeFarmStorageNotice    = 0x213a6
-	opcodeFarmEnergy           = 0x2139c
+	opcodeFarmEntityList       = 0x2138e
+	opcodeFarmSummary          = 0x2138f
+	opcodeFarmSnapshot         = 0x21395
+	opcodeFarmDelivery         = 0x21399
+	opcodeFarmStorageNotice    = 0x213a7
+	opcodeFarmEnergy           = 0x2139d
 	opcodeEntityAppear         = 0x520c
 	opcodeCharacterData        = 0x5209
 	opcodeItemNotice           = 0x5274

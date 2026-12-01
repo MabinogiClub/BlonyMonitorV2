@@ -101,10 +101,10 @@ func isLikelyGamePacket(data []byte) bool {
 // 已知的游戏opcode（用于验证游戏连接）
 var knownGameOpcodes = map[uint32]bool{
 	0x52d2:  true, // Farm crop state
-	0x2138d: true, // Farm entity list
-	0x2138e: true, // Farm summary and fertility
-	0x21394: true, // Complete farm snapshot
-	0x2139c: true, // Farm energy
+	0x2138e: true, // Farm entity list
+	0x2138f: true, // Farm summary and fertility
+	0x21395: true, // Complete farm snapshot
+	0x2139d: true, // Farm energy
 	0x520c:  true, // 实体出现
 	0x5334:  true, // 多个实体出现
 	0x7926:  true, // 战斗动作（伤害）
