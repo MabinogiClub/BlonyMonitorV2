@@ -65,6 +65,20 @@ func extractDurationSeconds(details map[string]ConditionDetailValue) int64 {
 	return (durationMillis + 999) / 1000
 }
 
+// ConditionStackCount returns the current stack count of a stacking status
+// (MCSTCT), or 0 when the status does not report one.
+func ConditionStackCount(details map[string]ConditionDetailValue) int {
+	detail, ok := details["MCSTCT"]
+	if !ok {
+		return 0
+	}
+	count, err := strconv.Atoi(detail.Value)
+	if err != nil || count < 0 {
+		return 0
+	}
+	return count
+}
+
 func extractConditionDurationSeconds(ccID uint32, details map[string]ConditionDetailValue) int64 {
 	// Hanged Man (1026) stores the card-level duration in ACCVV1 as seconds;
 	// unlike ordinary timed conditions it has no DURA field.

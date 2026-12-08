@@ -19,13 +19,14 @@ import {
   SetCustomBuffRuleEnabled,
 } from '../../wailsjs/go/app/App'
 import { app, db } from '../../wailsjs/go/models'
+import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 import { getBuffIconUrl } from '../utils/buffIcons'
 
 type RuleStatus = app.CustomBuffRuleStatus
 type Rule = app.CustomBuffRule
 type CatalogEntry = db.ConditionCatalogEntry
 type Target = 'self' | 'boss'
-type Trigger = 'countdown' | 'toggle'
+type Trigger = 'countdown' | 'toggle' | 'stack'
 type SoundKind = 'default' | 'builtin' | 'custom'
 
 interface RuleDraft {
@@ -39,6 +40,7 @@ interface RuleDraft {
   thresholdSec: number
   notifyOnGain: boolean
   notifyOnLose: boolean
+  stackThreshold: number
   soundKind: SoundKind
   // The builtin and custom choices are kept apart so switching the sound kind
   // back and forth does not lose either.
@@ -48,7 +50,9 @@ interface RuleDraft {
 }
 
 const MAX_THRESHOLD_SEC = 3600
+const MAX_STACK_THRESHOLD = 99
 const MAX_SEARCH_RESULTS = 60
+const FEEDBACK_URL = 'https://github.com/MabinogiClub/BlonyMonitorV2/issues'
 
 const statuses = ref<RuleStatus[]>([])
 const catalog = ref<CatalogEntry[]>([])
@@ -94,6 +98,10 @@ const draftProblem = computed(() => {
     if (!Number.isInteger(value.thresholdSec) || value.thresholdSec < 1 || value.thresholdSec > MAX_THRESHOLD_SEC) {
       return `倒计时需在 1～${MAX_THRESHOLD_SEC} 秒之间`
     }
+  } else if (value.trigger === 'stack') {
+    if (!Number.isInteger(value.stackThreshold) || value.stackThreshold < 1 || value.stackThreshold > MAX_STACK_THRESHOLD) {
+      return `层数需在 1～${MAX_STACK_THRESHOLD} 层之间`
+    }
   } else if (!value.notifyOnGain && !value.notifyOnLose) {
     return '至少勾选“获得时”或“消失时”'
   }
@@ -114,6 +122,7 @@ function newDraft(): RuleDraft {
     thresholdSec: 30,
     notifyOnGain: true,
     notifyOnLose: true,
+    stackThreshold: 5,
     soundKind: 'default',
     builtinFile: '',
     customFile: '',
@@ -123,7 +132,8 @@ function newDraft(): RuleDraft {
 
 function draftFromRule(rule: Rule): RuleDraft {
   const soundKind: SoundKind = rule.soundKind === 'builtin' || rule.soundKind === 'custom' ? rule.soundKind : 'default'
-  const isToggle = rule.trigger === 'toggle'
+  const trigger: Trigger = rule.trigger === 'toggle' || rule.trigger === 'stack' ? rule.trigger : 'countdown'
+  const isToggle = trigger === 'toggle'
   return {
     id: rule.id,
     conditionId: rule.conditionId,
@@ -131,10 +141,11 @@ function draftFromRule(rule: Rule): RuleDraft {
     enabled: rule.enabled,
     target: rule.target === 'boss' ? 'boss' : 'self',
     targetName: rule.targetName,
-    trigger: isToggle ? 'toggle' : 'countdown',
-    thresholdSec: isToggle ? 30 : rule.thresholdSec,
+    trigger,
+    thresholdSec: trigger === 'countdown' ? rule.thresholdSec : 30,
     notifyOnGain: isToggle ? rule.notifyOnGain : true,
     notifyOnLose: isToggle ? rule.notifyOnLose : true,
+    stackThreshold: trigger === 'stack' ? rule.stackThreshold : 5,
     soundKind,
     builtinFile: soundKind === 'builtin' ? rule.soundFile : '',
     customFile: soundKind === 'custom' ? rule.soundFile : '',
@@ -159,6 +170,14 @@ function errorText(error: unknown): string {
   return '操作失败'
 }
 
+function openFeedback() {
+  if (typeof window !== 'undefined' && window.runtime) {
+    BrowserOpenURL(FEEDBACK_URL)
+    return
+  }
+  window.open(FEEDBACK_URL, '_blank', 'noopener,noreferrer')
+}
+
 async function loadStatuses() {
   try {
     statuses.value = await GetCustomBuffRules() || []
@@ -177,6 +196,7 @@ function targetText(rule: Rule): string {
 }
 
 function triggerText(rule: Rule): string {
+  if (rule.trigger === 'stack') return `达到 ${rule.stackThreshold} 层时提示`
   if (rule.trigger !== 'toggle') return `剩余 ${rule.thresholdSec} 秒时提示`
   if (rule.notifyOnGain && rule.notifyOnLose) return '获得、消失时提示'
   return rule.notifyOnGain ? '获得时提示' : '消失时提示'
@@ -199,6 +219,7 @@ function isTimed(status: RuleStatus): boolean {
 
 function stateText(status: RuleStatus): string {
   if (!status.isActive) return '--:--'
+  if (status.rule.trigger === 'stack' && status.stacks > 0) return `${status.stacks} 层`
   return isTimed(status) ? formatTime(status.remainingTime) : '生效中'
 }
 
@@ -211,6 +232,9 @@ function stateTitle(status: RuleStatus): string {
   if (status.rule.trigger === 'countdown' && !status.hasDuration) {
     parts.push('这次没有收到持续时间，无法倒计时')
   }
+  if (status.rule.trigger === 'stack' && isTimed(status)) {
+    parts.push(`剩余 ${formatTime(status.remainingTime)}`)
+  }
   return parts.join('；')
 }
 
@@ -219,8 +243,11 @@ function progress(status: RuleStatus): number {
   return Math.max(0, Math.min(100, (status.remainingTime / status.totalTime) * 100))
 }
 
-// A countdown rule turns red once its reminder threshold is reached.
+// Countdown and stack rules turn red once their reminder threshold is reached.
 function isDue(status: RuleStatus): boolean {
+  if (status.rule.trigger === 'stack') {
+    return status.isActive && status.stacks >= status.rule.stackThreshold
+  }
   return isTimed(status) && status.rule.trigger === 'countdown' && status.remainingTime <= status.rule.thresholdSec
 }
 
@@ -311,6 +338,7 @@ async function saveDraft() {
       thresholdSec: value.trigger === 'countdown' ? value.thresholdSec : 0,
       notifyOnGain: value.trigger === 'toggle' && value.notifyOnGain,
       notifyOnLose: value.trigger === 'toggle' && value.notifyOnLose,
+      stackThreshold: value.trigger === 'stack' ? value.stackThreshold : 0,
       soundKind: sound.kind,
       soundFile: sound.file,
       soundName: sound.name,
@@ -401,6 +429,10 @@ onUnmounted(() => {
 
 <template>
   <div class="custom-buffs">
+    <div class="experimental-notice">
+      实验功能，如有问题请通过<button type="button" class="link-button" @click="openFeedback">issue</button>提交反馈
+    </div>
+
     <div class="toolbar">
       <button type="button" class="tool-button primary" @click="openEditor()">添加规则</button>
       <button type="button" class="tool-button" @click="chooseImport">导入</button>
@@ -560,6 +592,7 @@ onUnmounted(() => {
             <div class="segmented">
               <button type="button" :class="{ active: draft.trigger === 'countdown' }" @click="draft.trigger = 'countdown'">倒计时</button>
               <button type="button" :class="{ active: draft.trigger === 'toggle' }" @click="draft.trigger = 'toggle'">切换</button>
+              <button type="button" :class="{ active: draft.trigger === 'stack' }" @click="draft.trigger = 'stack'">层数</button>
             </div>
             <template v-if="draft.trigger === 'countdown'">
               <label class="inline-row">
@@ -575,6 +608,21 @@ onUnmounted(() => {
                 秒时提示
               </label>
               <p class="field-hint">需要状态带有持续时间；没有时长的开关类状态请用“切换”。</p>
+            </template>
+            <template v-else-if="draft.trigger === 'stack'">
+              <label class="inline-row">
+                达到
+                <input
+                  v-model.number="draft.stackThreshold"
+                  class="text-input number"
+                  type="number"
+                  min="1"
+                  :max="MAX_STACK_THRESHOLD"
+                  step="1"
+                >
+                层时提示
+              </label>
+              <p class="field-hint">适合“湛蓝内伤”这类叠层的状态。层数降到这以下或状态消失后，再次达到时会重新提示。</p>
             </template>
             <template v-else>
               <div class="inline-row">
@@ -677,6 +725,22 @@ onUnmounted(() => {
   gap: 6px;
   min-height: 100%;
   padding: 0 10px;
+}
+
+.experimental-notice {
+  margin-top: 4px;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 193, 7, 0.35);
+  border-radius: 4px;
+  color: #ffd54f;
+  background: rgba(255, 193, 7, 0.08);
+  font-size: 11px;
+  line-height: 1.5;
+
+  .link-button {
+    margin: 0 2px;
+    text-decoration: underline;
+  }
 }
 
 .toolbar {

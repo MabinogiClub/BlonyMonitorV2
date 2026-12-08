@@ -79,7 +79,7 @@ func (a *App) addEntity(entity *packet.EntityInfo) {
 	for _, conditionID := range conditions {
 		a.ensureAppearedStatusUnsafe(entity, conditionID, eventAt)
 		// Statuses an entity already has when it comes into view.
-		a.notifyCustomBuffUnsafe(entity.Id, conditionID, true, entity.CharacterConditionMap[conditionID].DisableAt, 0, true)
+		a.notifyCustomBuffUnsafe(entity.Id, conditionID, true, entity.CharacterConditionMap[conditionID].DisableAt, 0, 0, true)
 	}
 
 	if !exists {

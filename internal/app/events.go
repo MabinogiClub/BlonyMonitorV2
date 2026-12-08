@@ -102,7 +102,7 @@ func (a *App) addConditionEvent(entityId uint64, conditionId uint32, isEnable bo
 			a.buffTimerMgr.StopTimer(entityId, conditionId)
 		}
 	}
-	a.notifyCustomBuffUnsafe(entityId, conditionId, isEnable, disableAt, duration, false)
+	a.notifyCustomBuffUnsafe(entityId, conditionId, isEnable, disableAt, duration, packet.ConditionStackCount(details), false)
 
 	entityRaceID := a.getEntityRaceIDUnsafe(entityIdStr)
 	entityIsPC := entityRaceID >= 0 && isPC(entityRaceID)

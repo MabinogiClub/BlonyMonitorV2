@@ -145,7 +145,11 @@ func TestNormalizeCustomBuffRuleRejectsInvalidRules(t *testing.T) {
 		"zero threshold":      func(rule *CustomBuffRule) { rule.ThresholdSec = 0 },
 		"huge threshold":      func(rule *CustomBuffRule) { rule.ThresholdSec = maxCustomBuffThresholdSec + 1 },
 		"toggle without edge": func(rule *CustomBuffRule) { rule.Trigger = customBuffTriggerToggle },
-		"unknown sound kind":  func(rule *CustomBuffRule) { rule.SoundKind = "url" },
+		"zero stacks":         func(rule *CustomBuffRule) { rule.Trigger = customBuffTriggerStack },
+		"huge stacks": func(rule *CustomBuffRule) {
+			rule.Trigger, rule.StackThreshold = customBuffTriggerStack, maxCustomBuffStackCount+1
+		},
+		"unknown sound kind": func(rule *CustomBuffRule) { rule.SoundKind = "url" },
 		"custom sound path": func(rule *CustomBuffRule) {
 			rule.SoundKind, rule.SoundFile = customBuffSoundCustom, `..\..\evil.wav`
 		},
@@ -178,6 +182,16 @@ func TestNormalizeCustomBuffRuleClearsFieldsOfOtherModes(t *testing.T) {
 	}
 	if normalized.Name == "" {
 		t.Fatal("rule name is empty")
+	}
+
+	stack := stackRule(1098, 8)
+	stack.ThresholdSec, stack.NotifyOnLose = 5, true
+	normalized, err = normalizeCustomBuffRule(stack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if normalized.ThresholdSec != 0 || normalized.NotifyOnLose || normalized.StackThreshold != 8 {
+		t.Fatalf("stack rule kept fields of other modes: %+v", normalized)
 	}
 }
 
@@ -278,8 +292,10 @@ func TestCustomBuffToggleRemindsOncePerChange(t *testing.T) {
 	}
 
 	h.mgr.HandleCondition(selfEvent(22, false, 0, 0))
+	h.advance(customBuffLossGrace)
 	h.wantPlayed(2)
 	h.mgr.HandleCondition(selfEvent(22, false, 0, 0))
+	h.advance(customBuffLossGrace)
 	h.wantPlayed(2)
 
 	h.mgr.HandleCondition(selfEvent(22, true, 0, 0))
@@ -299,9 +315,120 @@ func TestCustomBuffToggleHonoursSelectedEdges(t *testing.T) {
 	h.mgr.HandleCondition(selfEvent(23, true, 0, 0))
 	h.wantPlayed(1)
 	h.mgr.HandleCondition(selfEvent(22, false, 0, 0))
-	h.wantPlayed(1)
 	h.mgr.HandleCondition(selfEvent(23, false, 0, 0))
+	h.advance(customBuffLossGrace)
 	h.wantPlayed(2)
+}
+
+func stackRule(conditionID uint32, threshold int) CustomBuffRule {
+	return CustomBuffRule{
+		ConditionID:    conditionID,
+		Enabled:        true,
+		Target:         customBuffTargetSelf,
+		Trigger:        customBuffTriggerStack,
+		StackThreshold: threshold,
+	}
+}
+
+func stackEvent(conditionID uint32, enabled bool, stacks int, disableAt, durationSec int64) customBuffEvent {
+	event := selfEvent(conditionID, enabled, disableAt, durationSec)
+	event.Stacks = stacks
+	return event
+}
+
+func TestCustomBuffToggleTreatsReapplicationAsRefresh(t *testing.T) {
+	h := newCustomBuffHarness(t)
+	rule := h.save(toggleRule(1098, customBuffTargetSelf))
+
+	h.mgr.HandleCondition(selfEvent(1098, true, 1000, 30))
+	h.wantPlayed(1)
+	// A refresh is a removal followed by a re-application a few ms later.
+	h.mgr.HandleCondition(selfEvent(1098, false, 0, 0))
+	h.advance(15 * time.Millisecond)
+	h.mgr.HandleCondition(selfEvent(1098, true, 2000, 30))
+	h.advance(customBuffLossGrace)
+	h.wantPlayed(1)
+	if status := h.status(rule.ID); !status.IsActive || status.TotalTime != 30 {
+		t.Fatalf("status after refresh = %+v", status)
+	}
+
+	h.mgr.HandleCondition(selfEvent(1098, false, 0, 0))
+	h.advance(customBuffLossGrace)
+	h.wantPlayed(2)
+	if h.status(rule.ID).IsActive {
+		t.Fatal("status still active after a real removal")
+	}
+}
+
+func TestCustomBuffStackRemindsWhenThresholdReached(t *testing.T) {
+	h := newCustomBuffHarness(t)
+	rule := h.save(stackRule(1098, 8))
+
+	// Azure Wound style: every new stack re-applies the status with a new end
+	// time, and stays at the maximum of 10 while refreshed.
+	stackTo := func(stacks int) {
+		h.mgr.HandleCondition(stackEvent(1098, false, 0, 0, 0))
+		h.advance(5 * time.Millisecond)
+		h.mgr.HandleCondition(stackEvent(1098, true, stacks, int64(1000+stacks), 30))
+		h.advance(2 * time.Second)
+	}
+	h.mgr.HandleCondition(stackEvent(1098, true, 1, 1000, 30))
+	for stacks := 2; stacks <= 7; stacks++ {
+		stackTo(stacks)
+	}
+	h.wantPlayed(0)
+	stackTo(8)
+	h.wantPlayed(1)
+	stackTo(9)
+	stackTo(10)
+	stackTo(10)
+	h.wantPlayed(1)
+	if status := h.status(rule.ID); !status.IsActive || status.Stacks != 10 {
+		t.Fatalf("status at max stacks = %+v", status)
+	}
+
+	// Running out clears every stack; building them up again reminds again.
+	h.mgr.HandleCondition(stackEvent(1098, false, 0, 0, 0))
+	h.advance(customBuffLossGrace)
+	h.wantPlayed(1)
+	h.mgr.HandleCondition(stackEvent(1098, true, 1, 3000, 30))
+	for stacks := 2; stacks <= 8; stacks++ {
+		stackTo(stacks)
+	}
+	h.wantPlayed(2)
+
+	// Dropping below the threshold re-arms the reminder.
+	h.mgr.HandleCondition(stackEvent(1098, true, 7, 4000, 30))
+	h.mgr.HandleCondition(stackEvent(1098, true, 8, 4001, 30))
+	h.wantPlayed(3)
+}
+
+func TestCustomBuffStackFollowsPermanentStatuses(t *testing.T) {
+	h := newCustomBuffHarness(t)
+	rule := h.save(stackRule(1080, 3))
+
+	// Permanent stacking statuses change their count without a removal.
+	for stacks := 1; stacks <= 4; stacks++ {
+		h.mgr.HandleCondition(stackEvent(1080, true, stacks, -1, 0))
+	}
+	h.wantPlayed(1)
+	h.mgr.HandleCondition(stackEvent(1080, true, 2, -1, 0))
+	if status := h.status(rule.ID); status.Stacks != 2 {
+		t.Fatalf("stacks = %d, want 2", status.Stacks)
+	}
+	h.mgr.HandleCondition(stackEvent(1080, true, 3, -1, 0))
+	h.wantPlayed(2)
+}
+
+func TestCustomBuffStackRestoredAboveThresholdIsSilent(t *testing.T) {
+	h := newCustomBuffHarness(t)
+	h.save(stackRule(1080, 3))
+
+	restored := stackEvent(1080, true, 4, -1, 0)
+	restored.Restored = true
+	h.mgr.HandleCondition(restored)
+	h.mgr.HandleCondition(stackEvent(1080, true, 5, -1, 0))
+	h.wantPlayed(0)
 }
 
 func TestCustomBuffRestoredStatusIsNotAnnounced(t *testing.T) {
@@ -331,6 +458,7 @@ func TestCustomBuffRestoredStatusIsNotAnnounced(t *testing.T) {
 	h.advance(30 * time.Second)
 	h.wantPlayed(1)
 	h.mgr.HandleCondition(selfEvent(22, false, 0, 0))
+	h.advance(customBuffLossGrace)
 	h.wantPlayed(2)
 }
 
@@ -873,6 +1001,7 @@ func TestCustomBuffAppRoutesStatusesByTarget(t *testing.T) {
 	}
 
 	a.addConditionEvent(1, 22, false, 0, 0, 0, "", nil)
+	h.advance(customBuffLossGrace)
 	h.wantPlayed(3)
 }
 
@@ -919,6 +1048,7 @@ func TestCustomBuffAppSeedsStatusesOfAppearingEntities(t *testing.T) {
 	}
 
 	a.addConditionEvent(20, 22, false, 0, 0, 0, "", nil)
+	h.advance(customBuffLossGrace)
 	h.wantPlayed(1)
 }
 

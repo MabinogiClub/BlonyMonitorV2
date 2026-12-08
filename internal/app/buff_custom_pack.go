@@ -209,7 +209,7 @@ func parseCustomBuffPack(data []byte) (*customBuffPack, error) {
 func sameCustomBuffReminder(a, b CustomBuffRule) bool {
 	return a.ConditionID == b.ConditionID && a.Target == b.Target &&
 		normalizeCustomBuffTargetName(a.TargetName) == normalizeCustomBuffTargetName(b.TargetName) &&
-		a.Trigger == b.Trigger && a.ThresholdSec == b.ThresholdSec
+		a.Trigger == b.Trigger && a.ThresholdSec == b.ThresholdSec && a.StackThreshold == b.StackThreshold
 }
 
 // ExportPack serializes the current rules.

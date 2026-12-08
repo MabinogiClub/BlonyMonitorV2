@@ -31,9 +31,9 @@ func (a *App) customBuffTargetUnsafe(entityID string) string {
 }
 
 // notifyCustomBuffUnsafe forwards a status change to the custom reminder
-// rules. restored marks a status that was already active when first seen. The
-// caller must hold a.mu.
-func (a *App) notifyCustomBuffUnsafe(entityID uint64, conditionID uint32, enabled bool, disableAt, durationSec int64, restored bool) {
+// rules. stacks is 0 when unknown. restored marks a status that was already
+// active when first seen. The caller must hold a.mu.
+func (a *App) notifyCustomBuffUnsafe(entityID uint64, conditionID uint32, enabled bool, disableAt, durationSec int64, stacks int, restored bool) {
 	if a.customBuffMgr == nil {
 		return
 	}
@@ -66,6 +66,7 @@ func (a *App) notifyCustomBuffUnsafe(entityID uint64, conditionID uint32, enable
 		Enabled:     enabled,
 		DisableAt:   disableAt,
 		DurationSec: durationSec,
+		Stacks:      stacks,
 		Restored:    restored,
 	})
 }
@@ -80,7 +81,8 @@ func (a *App) restoreCustomBuffConditions(characterData *packet.CharacterDataPac
 		if condition == nil {
 			continue
 		}
-		a.notifyCustomBuffUnsafe(characterData.Id, condition.CCId, true, condition.DisableAt, condition.Duration, true)
+		a.notifyCustomBuffUnsafe(characterData.Id, condition.CCId, true, condition.DisableAt, condition.Duration,
+			packet.ConditionStackCount(condition.Details), true)
 	}
 }
 
@@ -98,7 +100,7 @@ func (a *App) syncCustomBuffSelfConditions() {
 		return
 	}
 	for _, conditionID := range entity.Conditions {
-		a.notifyCustomBuffUnsafe(entityID, conditionID, true, a.customBuffMgr.SelfConditionEnd(conditionID), 0, true)
+		a.notifyCustomBuffUnsafe(entityID, conditionID, true, a.customBuffMgr.SelfConditionEnd(conditionID), 0, 0, true)
 	}
 }
 
