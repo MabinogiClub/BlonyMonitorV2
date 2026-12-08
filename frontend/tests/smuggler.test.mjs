@@ -101,6 +101,23 @@ const { calculateBarterLoadout } = await import(moduleURL(barterSource))
 const barterProducts = (await import(moduleURL(readFileSync(new URL('../src/data/barter.ts', import.meta.url), 'utf8')))).BARTER_PRODUCTS
 const { addBarterMaterialBagContents } = await import(moduleURL(readFileSync(new URL('../src/data/barter.ts', import.meta.url), 'utf8')))
 
+const associationSource = readFileSync(new URL('../src/data/associationRequest.ts', import.meta.url), 'utf8')
+  .replace("'./barter'", JSON.stringify(moduleURL(readFileSync(new URL('../src/data/barter.ts', import.meta.url), 'utf8'))))
+const { planAssociationRequests } = await import(moduleURL(associationSource))
+
+test('association wool totals include wool stored in wool sacs', () => {
+  const plan = planAssociationRequests(new Map([[60009, 5], [90200, 80], [5110010, 30]]))
+  const wool = plan.rows.find(row => row.id === 'tyrone-b-wool')
+  assert.equal(wool.have, 115)
+  assert.equal(wool.ready, true)
+})
+
+test('association cloth and silk totals include the same material bags as barter', () => {
+  const plan = planAssociationRequests(new Map([[5110018, 40], [5110023, 12]]))
+  assert.equal(plan.rows.find(row => row.id === 'folla-c-cheap-cloth').have, 40)
+  assert.equal(plan.rows.find(row => row.id === 'folla-c-common-silk').have, 12)
+})
+
 test('barter material totals include cloth and silk stored in their matching bags', () => {
   const counts = addBarterMaterialBagContents(new Map([[60022, 4], [5110021, 712], [5110042, 5]]))
   assert.equal(counts.get(60022), 716)

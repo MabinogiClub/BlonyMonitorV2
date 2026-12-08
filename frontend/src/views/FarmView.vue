@@ -14,12 +14,13 @@ import {
   mdiWateringCanOutline,
 } from '@mdi/js'
 import * as api from '../composables/useApi'
+import AssociationRequestView from './AssociationRequestView.vue'
 import FarmRecommendationView from './FarmRecommendationView.vue'
 import FarmStorageView from './FarmStorageView.vue'
 
 const farmItemIcons = import.meta.glob('../assets/farm-items/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 
-const activeFarmTab = ref<'reminder' | 'recommendation' | 'storage' | 'statistics'>('reminder')
+const activeFarmTab = ref<'reminder' | 'recommendation' | 'storage' | 'statistics' | 'association'>('reminder')
 
 const emptyState = (): FarmState => ({
   enabled: false,
@@ -377,6 +378,16 @@ onUnmounted(() => {
       >
         统计
       </button>
+      <button
+        type="button"
+        role="tab"
+        class="farm-tab"
+        :class="{ active: activeFarmTab === 'association' }"
+        :aria-selected="activeFarmTab === 'association'"
+        @click="activeFarmTab = 'association'"
+      >
+        协会请求
+      </button>
     </div>
 
     <div v-if="activeFarmTab === 'reminder'" class="reminder-view">
@@ -499,7 +510,7 @@ onUnmounted(() => {
 
     <FarmRecommendationView v-else-if="activeFarmTab === 'recommendation'" />
     <FarmStorageView v-else-if="activeFarmTab === 'storage'" />
-    <div v-else class="statistics-view">
+    <div v-else-if="activeFarmTab === 'statistics'" class="statistics-view">
       <div class="association-coins-row">
         <span class="association-coins-label">生活协会硬币</span>
         <div class="association-coins-values">
@@ -563,6 +574,7 @@ onUnmounted(() => {
         <div v-else class="empty-stat">暂无生活协会硬币数据</div>
       </section>
     </div>
+    <AssociationRequestView v-else-if="activeFarmTab === 'association'" />
   </div>
 </template>
 
@@ -587,8 +599,9 @@ onUnmounted(() => {
 }
 
 .farm-tab {
-  min-width: 76px;
-  padding: 0 10px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 4px;
   position: relative;
   border: 0;
   color: #888;
