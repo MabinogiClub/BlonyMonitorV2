@@ -107,7 +107,7 @@ var knownGameOpcodes = map[uint32]bool{
 	0x2139d: true, // Farm energy
 	0x520c:  true, // 实体出现
 	0x5334:  true, // 多个实体出现
-	0x7926:  true, // 战斗动作（伤害）
+	0x7936:  true, // 战斗动作（伤害）
 	0x9095:  true, // 效果延迟
 	0xa028:  true, // 状态更新
 	0x7921:  true, // 设置终结者
@@ -256,8 +256,8 @@ func canParseAsGamePacketWithLog(data []byte, enableLog bool) bool {
 		return false
 	}
 
-	// 12. 如果是战斗动作包 (0x7926)，进行更严格的验证
-	if op == 0x7926 {
+	// 12. 如果是战斗动作包 (0x7936)，进行更严格的验证
+	if op == 0x7936 {
 		if !validateCombatActionPacket(msgBody[n+1:], elemCount) {
 			logFilter("战斗动作包验证失败", op)
 			return false

@@ -45,6 +45,10 @@ type CombatActionPacketHitInfo struct {
 	Damage     float32
 	Wound      float32
 	ManaDamage uint32
+	// DamageHidden marks a hit whose damage, wound and mana damage were sent
+	// encrypted (2026-12-09 client onwards); Damage, Wound and ManaDamage are
+	// then zero.
+	DamageHidden bool
 }
 
 type CombatActionType uint8
@@ -288,6 +292,17 @@ func parseCombatActionPacket(id uint64, msg Message) (*CombatActionPacket, error
 		}
 		if msg[0].Type() != MessageElemTypeInt {
 			return nil, fmt.Errorf("parseCombatActionPacket: hit options has unexpected type %v", msg[0].Type())
+		}
+		// Encrypted form: options, byte, int length, bin of that length.
+		if msg[1].Type() == MessageElemTypeByte {
+			if msg[2].Type() != MessageElemTypeInt || msg[3].Type() != MessageElemTypeBin {
+				return nil, fmt.Errorf("parseCombatActionPacket: hidden hit has unexpected types %v %v", msg[2].Type(), msg[3].Type())
+			}
+			v.Hit = &CombatActionPacketHitInfo{
+				Options:      CombatActionHitOptions(msg[0].Data().(uint32)),
+				DamageHidden: true,
+			}
+			return v, nil
 		}
 		if msg[1].Type() != MessageElemTypeFloat {
 			return nil, fmt.Errorf("parseCombatActionPacket: hit damage has unexpected type %v", msg[1].Type())

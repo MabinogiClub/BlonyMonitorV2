@@ -27,7 +27,7 @@ const (
 	opcodeItemPocketSwap       = 0x59df // 手动拖拽：两件互换/对移
 	opcodeItemDurabilityUpdate = 0x5bd5
 	opcodeEntityRemove         = 0x520d
-	opcodeCombatAction         = 0x7926
+	opcodeCombatAction         = 0x7936 // 2026-12-09 客户端由 0x7926 改为 0x7936
 	opcodeEffectDamage         = 0x9093
 	opcodeEffectDelayed        = 0x9095 // 原文0x9094修改为0x9095兼容星辰与连击
 	opcodeConditionUpdate      = 0xa028

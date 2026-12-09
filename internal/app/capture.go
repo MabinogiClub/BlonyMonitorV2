@@ -440,9 +440,11 @@ func (a *App) processPacket(pkt *packet.GamePacket) {
 		}
 
 	case opcodeEntityProperty:
+		a.resolveHiddenDamage(pkt)
 		a.handleEntityProperty(pkt)
 
 	case opcodeEntityRemove:
+		a.hiddenDamage.forget(pkt.Id)
 		a.clearBossHP(strconv.FormatUint(pkt.Id, 10))
 		a.endStatusIntervalsForEntity(pkt.Id, nowCentiseconds())
 		if a.customBuffMgr != nil {
@@ -474,16 +476,24 @@ func (a *App) processPacket(pkt *packet.GamePacket) {
 			}
 
 			targetId := v.EntityId
-			damage := v.Hit.Damage
 			isCritical := v.Hit.Options&0x1 != 0
-
-			a.addDamage(attackerId, targetId, attackSkillId, damage, isCritical, DamageEventMeta{
+			meta := DamageEventMeta{
 				Timestamp:          packetCentiseconds(pkt),
 				CombatActionID:     pack.CombatActionId,
 				PrevCombatActionID: pack.PrevCombatActionId,
 				SubSkillID:         v.SubSkillId,
 				HitOptions:         uint32(v.Hit.Options),
-			})
+			}
+			if v.Hit.DamageHidden {
+				a.hiddenDamage.queue(targetId, hiddenDamageHit{
+					attackerID: attackerId,
+					skillID:    attackSkillId,
+					critical:   isCritical,
+					meta:       meta,
+				})
+				continue
+			}
+			a.addDamage(attackerId, targetId, attackSkillId, v.Hit.Damage, isCritical, meta)
 		}
 
 	case opcodeEffectDamage:
@@ -507,6 +517,7 @@ func (a *App) processPacket(pkt *packet.GamePacket) {
 		attackSkillId := pkt.Msg[5].Data().(uint16)
 		targetId := pkt.Id
 
+		a.hiddenDamage.notePlainDamage(targetId, float64(damage))
 		a.addDamage(attackerId, targetId, attackSkillId, float32(damage), false, DamageEventMeta{
 			Timestamp: packetCentiseconds(pkt),
 		})
@@ -536,6 +547,7 @@ func (a *App) processPacket(pkt *packet.GamePacket) {
 		attackSkillId := pkt.Msg[6].Data().(uint16)
 		targetId := pkt.Id
 
+		a.hiddenDamage.notePlainDamage(targetId, float64(damage))
 		a.addDamage(attackerId, targetId, attackSkillId, float32(damage), false, DamageEventMeta{
 			Timestamp: packetCentiseconds(pkt),
 		})
