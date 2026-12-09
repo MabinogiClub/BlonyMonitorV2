@@ -8,7 +8,18 @@ const (
 	// item blob. Pocket, item ID, colors and stack count stay at the same
 	// offsets as the previous 80-byte layout.
 	publicItemBlockSizeR143 = 84
+
+	extendedItemBlockSizeLegacy = 144
+	// R149 appends 32 zero bytes to the extended item blob; the first 144
+	// bytes keep their layout.
+	extendedItemBlockSizeR149 = 176
 )
+
+// IsExtendedItemBlock reports whether data is the extended item blob that
+// follows a public item block (durability, defense and protection).
+func IsExtendedItemBlock(data []byte) bool {
+	return len(data) == extendedItemBlockSizeLegacy || len(data) == extendedItemBlockSizeR149
+}
 
 // IsPublicItemBlock reports whether data is a character/inventory public item
 // blob. Older captures are 80 bytes; current China clients send 84 bytes.
@@ -66,12 +77,12 @@ func ParseInventoryItemRecords(msg Message) []InventoryItemRecord {
 		}
 		var extendedData []byte
 		if index+1 < len(msg) && msg[index+1].Type() == MessageElemTypeBin {
-			if data, ok := msg[index+1].Data().([]byte); ok && len(data) == 144 {
+			if data, ok := msg[index+1].Data().([]byte); ok && IsExtendedItemBlock(data) {
 				extendedData = append([]byte(nil), data...)
 			}
 		}
 		attributes := ""
-		// Inventory snapshots normally carry bin[144] followed by one or more
+		// Inventory snapshots normally carry the extended blob followed by one or more
 		// attribute strings. Keep this optional so bank/shop variants remain
 		// compatible with older layouts.
 		for next := index + 1; next < len(msg) && next <= index+4; next++ {

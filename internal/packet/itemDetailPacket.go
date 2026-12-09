@@ -88,13 +88,13 @@ func parseItemDetailAt(msg Message, flagIndex int) (ItemDetail, bool) {
 	extendedIndex := -1
 	attrStart := -1
 
-	// 常见布局: byte(2) + bin[80|84] + bin[144] + string(+string)
-	if _, ok := binOfLen(msg[flagIndex+2], 144); ok {
+	// 常见布局: byte(2) + bin[80|84] + bin[144|176] + string(+string)
+	if _, ok := binOfExtendedItem(msg[flagIndex+2]); ok {
 		extendedIndex = flagIndex + 2
 		attrStart = flagIndex + 3
 	} else if flagIndex+3 < len(msg) && msg[flagIndex+2].Type() == MessageElemTypeString {
-		// 变体布局: byte(2) + bin[80|84] + string + bin[144] + string(+string)
-		if _, ok := binOfLen(msg[flagIndex+3], 144); ok {
+		// 变体布局: byte(2) + bin[80|84] + string + bin[144|176] + string(+string)
+		if _, ok := binOfExtendedItem(msg[flagIndex+3]); ok {
 			extendedIndex = flagIndex + 3
 			attrStart = flagIndex + 4
 		}
@@ -103,7 +103,7 @@ func parseItemDetailAt(msg Message, flagIndex int) (ItemDetail, bool) {
 		return ItemDetail{}, false
 	}
 
-	extendedData, _ := binOfLen(msg[extendedIndex], 144)
+	extendedData, _ := binOfExtendedItem(msg[extendedIndex])
 	item, err := EntityItemReader(publicData)
 	if err != nil || item.ItemId == 0 {
 		return ItemDetail{}, false
@@ -132,6 +132,17 @@ func binOfPublicItem(elem IMessageElem) ([]byte, bool) {
 	}
 	data, ok := elem.Data().([]byte)
 	if !ok || !IsPublicItemBlock(data) {
+		return nil, false
+	}
+	return data, true
+}
+
+func binOfExtendedItem(elem IMessageElem) ([]byte, bool) {
+	if elem == nil || elem.Type() != MessageElemTypeBin {
+		return nil, false
+	}
+	data, ok := elem.Data().([]byte)
+	if !ok || !IsExtendedItemBlock(data) {
 		return nil, false
 	}
 	return data, true
@@ -185,6 +196,8 @@ func parseExtendedStats(detail *ItemDetail, extended []byte) {
 	if maxPts >= 1000 && maxPts <= 500000 && currentPts <= maxPts*2 {
 		current := float32(currentPts) / 1000
 		max := float32(maxPts) / 1000
+		// Same unit as the raw value of 0x5bd5 durability updates.
+		detail.DurabilityRaw = currentPts
 		detail.DurabilityValue = current
 		detail.DurabilityMax = &max
 	} else {
