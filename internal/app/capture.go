@@ -485,6 +485,7 @@ func (a *App) processPacket(pkt *packet.GamePacket) {
 				HitOptions:         uint32(v.Hit.Options),
 			}
 			if v.Hit.DamageHidden {
+				a.noteDamageFallback()
 				a.hiddenDamage.queue(targetId, hiddenDamageHit{
 					attackerID: attackerId,
 					skillID:    attackSkillId,

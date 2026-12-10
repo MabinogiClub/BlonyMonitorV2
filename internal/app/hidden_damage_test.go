@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/hex"
 	"math"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"blonymonitorv2/internal/config"
 	"blonymonitorv2/internal/packet"
 )
 
@@ -36,15 +39,42 @@ func capturedPacket(t *testing.T, op uint32, id uint64, at time.Time, rawHex str
 	return &packet.GamePacket{Op: op, Id: id, At: at, Msg: msg}
 }
 
-func TestHiddenHitDamageComesFromTheTargetsHPDrop(t *testing.T) {
+func TestEncryptedHitDamageIsDecrypted(t *testing.T) {
+	if config.HitDamageKey == "" || config.HitDamageIV == "" {
+		t.Skip("hit damage key unavailable: set BLONY_HIT_DAMAGE_KEY and BLONY_HIT_DAMAGE_IV in .env")
+	}
+	a := NewApp()
+	primeTestResourceName(t, skillNameCache, 20017)
+	at := time.Date(2026, 12, 9, 17, 57, 41, 23_000_000, time.Local)
+
+	a.processPacket(capturedPacket(t, opcodeCombatAction, 3458764513820540928, at, hiddenDamageHitHex))
+
+	if len(a.damages) != 1 {
+		t.Fatalf("damage records = %d, want 1", len(a.damages))
+	}
+	if a.IsDamageFallbackActive() {
+		t.Fatal("decrypted hit reported as an HP-drop fallback")
+	}
+	record := a.damages[0]
+	if record.SkillID != 20017 || record.AttackerID != strconv.FormatUint(hiddenDamageAttackerID, 10) || math.Abs(record.RawDamage-83193.13) > 0.01 {
+		t.Fatalf("damage record = %+v, want skill 20017 for 83193.13", record)
+	}
+}
+
+func TestUndecryptableHitDamageComesFromTheTargetsHPDrop(t *testing.T) {
 	a := NewApp()
 	primeTestResourceName(t, skillNameCache, 20017)
 	at := time.Date(2026, 12, 9, 17, 57, 40, 920_000_000, time.Local)
+	// Breaking the ciphertext stands in for a client update that changes the key.
+	undecryptableHitHex := strings.Replace(hiddenDamageHitHex, "2079b647dc", "2000b647dc", 1)
 
 	a.processPacket(capturedPacket(t, opcodeEntityProperty, hiddenDamageDummyID, at, hiddenDamageHPBeforeHex))
-	a.processPacket(capturedPacket(t, opcodeCombatAction, 3458764513820540928, at.Add(103*time.Millisecond), hiddenDamageHitHex))
+	a.processPacket(capturedPacket(t, opcodeCombatAction, 3458764513820540928, at.Add(103*time.Millisecond), undecryptableHitHex))
 	if len(a.damages) != 0 {
 		t.Fatalf("hidden hit recorded before the HP update: %+v", a.damages)
+	}
+	if !a.IsDamageFallbackActive() {
+		t.Fatal("HP-drop fallback not reported")
 	}
 	a.processPacket(capturedPacket(t, opcodeEntityProperty, hiddenDamageDummyID, at.Add(103*time.Millisecond), hiddenDamageHPAfterHex))
 

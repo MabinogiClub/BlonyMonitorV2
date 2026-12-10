@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useAppStore } from '../stores/app'
+import * as api from '../composables/useApi'
 import HomeView from '../views/HomeView.vue'
 import DamageView from '../views/DamageView.vue'
 import TakenView from '../views/TakenView.vue'
@@ -38,6 +39,25 @@ const secondaryTabGroups = [
 const isTradePage = computed(() => tradeTabs.some(tab => tab.name === appStore.activeTab))
 const secondaryTabGroup = computed(() =>
   secondaryTabGroups.find(group => group.tabs.some(tab => tab.name === appStore.activeTab)))
+const isDpsPage = computed(() => dpsTabs.some(tab => tab.name === appStore.activeTab))
+
+const damageFallback = ref(false)
+function onDamageFallback() {
+  damageFallback.value = true
+}
+
+onMounted(async () => {
+  api.onEvent('damage-fallback', onDamageFallback)
+  try {
+    damageFallback.value = damageFallback.value || await api.isDamageFallbackActive()
+  } catch (e) {
+    console.error('Failed to get damage fallback state:', e)
+  }
+})
+
+onUnmounted(() => {
+  api.offEvent('damage-fallback', onDamageFallback)
+})
 </script>
 
 <template>
@@ -55,6 +75,10 @@ const secondaryTabGroup = computed(() =>
       >
         {{ tab.title }}
       </button>
+    </div>
+
+    <div v-if="isDpsPage && damageFallback" class="damage-fallback-notice" role="status">
+      当前客户端的伤害数据无法解密，普通技能伤害暂按掉血量推算，可能偏低
     </div>
 
     <div
@@ -135,6 +159,18 @@ const secondaryTabGroup = computed(() =>
       background: #42a5f5;
     }
   }
+}
+
+.damage-fallback-notice {
+  flex-shrink: 0;
+  margin: 6px 6px 0;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 193, 7, 0.35);
+  border-radius: 4px;
+  color: #ffd54f;
+  background: rgba(255, 193, 7, 0.08);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .tab-content-wrapper {

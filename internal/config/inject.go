@@ -14,7 +14,20 @@ var (
 	announcementEndpointInjectB64   = ""
 	uploadDungeonKeywordInject      = ""
 	uploadEnabledInject             = ""
+	hitDamageKeyInjectB64           = ""
+	hitDamageIVInjectB64            = ""
 )
+
+func decodeInjectB64(value string) string {
+	if value == "" {
+		return ""
+	}
+	decoded, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(decoded))
+}
 
 func applyBuildInjectOverrides() {
 	if uploadSecretInjectB64 != "" {
@@ -56,5 +69,11 @@ func applyBuildInjectOverrides() {
 	}
 	if enabled := strings.TrimSpace(uploadEnabledInject); enabled != "" {
 		UploadEnabled = enabled == "1" || strings.EqualFold(enabled, "true")
+	}
+	if key := decodeInjectB64(hitDamageKeyInjectB64); key != "" {
+		HitDamageKey = key
+	}
+	if iv := decodeInjectB64(hitDamageIVInjectB64); iv != "" {
+		HitDamageIV = iv
 	}
 }

@@ -76,6 +76,12 @@ func applyUploadEnvMap(values map[string]string) {
 	if keyword := strings.TrimSpace(values["BLONY_UPLOAD_DUNGEON_KEYWORD"]); keyword != "" {
 		UploadDungeonKeyword = keyword
 	}
+	if key := strings.TrimSpace(values["BLONY_HIT_DAMAGE_KEY"]); key != "" {
+		HitDamageKey = key
+	}
+	if iv := strings.TrimSpace(values["BLONY_HIT_DAMAGE_IV"]); iv != "" {
+		HitDamageIV = iv
+	}
 }
 
 func resolveLocalEnvPath() (string, error) {
@@ -161,5 +167,11 @@ func applyUploadEnvOverrides() {
 	}
 	if keyword := strings.TrimSpace(os.Getenv("BLONY_UPLOAD_DUNGEON_KEYWORD")); keyword != "" {
 		UploadDungeonKeyword = keyword
+	}
+	if key := strings.TrimSpace(os.Getenv("BLONY_HIT_DAMAGE_KEY")); key != "" {
+		HitDamageKey = key
+	}
+	if iv := strings.TrimSpace(os.Getenv("BLONY_HIT_DAMAGE_IV")); iv != "" {
+		HitDamageIV = iv
 	}
 }

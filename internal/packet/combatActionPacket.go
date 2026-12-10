@@ -45,9 +45,8 @@ type CombatActionPacketHitInfo struct {
 	Damage     float32
 	Wound      float32
 	ManaDamage uint32
-	// DamageHidden marks a hit whose damage, wound and mana damage were sent
-	// encrypted (2026-12-09 client onwards); Damage, Wound and ManaDamage are
-	// then zero.
+	// DamageHidden marks an encrypted hit (2026-12-09 client onwards) that
+	// could not be decrypted; Damage, Wound and ManaDamage are then zero.
 	DamageHidden bool
 }
 
@@ -293,14 +292,28 @@ func parseCombatActionPacket(id uint64, msg Message) (*CombatActionPacket, error
 		if msg[0].Type() != MessageElemTypeInt {
 			return nil, fmt.Errorf("parseCombatActionPacket: hit options has unexpected type %v", msg[0].Type())
 		}
-		// Encrypted form: options, byte, int length, bin of that length.
+		// R149 layout: an encoding byte after the options selects plain or
+		// AES-encrypted damage fields.
 		if msg[1].Type() == MessageElemTypeByte {
-			if msg[2].Type() != MessageElemTypeInt || msg[3].Type() != MessageElemTypeBin {
-				return nil, fmt.Errorf("parseCombatActionPacket: hidden hit has unexpected types %v %v", msg[2].Type(), msg[3].Type())
+			options := CombatActionHitOptions(msg[0].Data().(uint32))
+			damage, _, err := parseEncodedHitDamage(msg[1:])
+			if err != nil {
+				if msg[1].Data().(uint8) != hitDamageEncodingEncrypted {
+					return nil, fmt.Errorf("parseCombatActionPacket: %w", err)
+				}
+				// A client update may change the key; the damage is then
+				// recovered from the target's HP drop instead.
+				hitDamageDecryptFailure.Do(func() {
+					logger.Println("parseCombatActionPacket: falling back to HP-drop damage:", err)
+				})
+				v.Hit = &CombatActionPacketHitInfo{Options: options, DamageHidden: true}
+				return v, nil
 			}
 			v.Hit = &CombatActionPacketHitInfo{
-				Options:      CombatActionHitOptions(msg[0].Data().(uint32)),
-				DamageHidden: true,
+				Options:    options,
+				Damage:     damage.damage,
+				Wound:      damage.wound,
+				ManaDamage: damage.manaDamage,
 			}
 			return v, nil
 		}

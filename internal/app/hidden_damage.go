@@ -4,13 +4,16 @@ import (
 	"sync"
 
 	"blonymonitorv2/internal/packet"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // hiddenDamageMaxWaitCs bounds how long a hit waits for its target's HP
 // update; the server sends that update right after the combat action.
 const hiddenDamageMaxWaitCs = 200
 
-// hiddenDamageHit is a combat action hit whose damage was sent encrypted.
+// hiddenDamageHit is a combat action hit whose encrypted damage could not be
+// decrypted (e.g. after a client update changed the key).
 type hiddenDamageHit struct {
 	attackerID uint64
 	skillID    uint16
@@ -18,8 +21,8 @@ type hiddenDamageHit struct {
 	meta       DamageEventMeta
 }
 
-// hiddenDamageTracker recovers encrypted hit damage from the HP drop in the
-// target's next HP update (0x7532).
+// hiddenDamageTracker estimates undecryptable hit damage from the HP drop in
+// the target's next HP update (0x7532).
 type hiddenDamageTracker struct {
 	mu      sync.Mutex
 	lastHP  map[uint64]float64
@@ -94,6 +97,23 @@ func (t *hiddenDamageTracker) forget(targetID uint64) {
 	delete(t.lastHP, targetID)
 	delete(t.pending, targetID)
 	delete(t.plain, targetID)
+}
+
+// noteDamageFallback records that hit damage is being estimated from HP drops
+// and tells the frontend the first time it happens.
+func (a *App) noteDamageFallback() {
+	if a.damageFallback.Swap(true) {
+		return
+	}
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "damage-fallback", true)
+	}
+}
+
+// IsDamageFallbackActive reports whether any hit damage in this run had to be
+// estimated from HP drops because it could not be decrypted.
+func (a *App) IsDamageFallbackActive() bool {
+	return a.damageFallback.Load()
 }
 
 // resolveHiddenDamage turns the hits waiting for this HP update into damage

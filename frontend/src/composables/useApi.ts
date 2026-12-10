@@ -643,6 +643,14 @@ export async function getDamageBySkill(): Promise<AttackerStats[]> {
 }
 
 /**
+ * 本次运行是否有命中伤害因无法解密而改为按掉血量推算
+ */
+export async function isDamageFallbackActive(): Promise<boolean> {
+  if (!isWailsReady()) return false
+  return window.go.app.App.IsDamageFallbackActive()
+}
+
+/**
  * 获取按攻击者分组的伤害统计
  */
 export async function getDamageByAttacker(): Promise<any[]> {

@@ -102,6 +102,7 @@ type App struct {
 	// Read without a.mu: sound callbacks run while status handlers hold it.
 	soundVolume                 atomic.Int32
 	hiddenDamage                hiddenDamageTracker
+	damageFallback              atomic.Bool
 	alwaysOnTop                 bool
 	maskSelfName                bool
 	currentDungeon              *DungeonInfo

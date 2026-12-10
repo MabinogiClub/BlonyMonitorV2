@@ -42,6 +42,7 @@ interface GoApp {
   SetAnalysisLogEnabled(enabled: boolean): Promise<void>
   ReloadResourceData(): Promise<void>
   GetDamageBySkill(): Promise<AttackerStats[]>
+  IsDamageFallbackActive(): Promise<boolean>
   GetDamageByAttacker(): Promise<any[]>
   GetDamageTaken(): Promise<TakenStats[]>
   GetCurrentBattleReport(): Promise<BattleReportPayload>

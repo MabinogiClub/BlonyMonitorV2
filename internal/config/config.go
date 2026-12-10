@@ -30,6 +30,15 @@ var ClientVersion = "dev"
 // 留空时不发起上传。
 var UploadSecret = ""
 
+// HitDamageKey 战斗命中伤害块的解密 Key（按 ASCII 字节使用，32 字节），
+// 从 .env 或环境变量 BLONY_HIT_DAMAGE_KEY 加载，发版时由 CI 注入。
+// 留空时伤害改按掉血量推算。
+var HitDamageKey = ""
+
+// HitDamageIV 战斗命中伤害块的解密 IV（十六进制，16 字节），
+// 从 .env 或环境变量 BLONY_HIT_DAMAGE_IV 加载，发版时由 CI 注入。
+var HitDamageIV = ""
+
 // UploadSecretPlaceholder 历史占位符，若误写入本地配置则视为未配置。
 const UploadSecretPlaceholder = "CHANGE_ME_BEFORE_RELEASE"
 

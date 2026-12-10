@@ -99,6 +99,8 @@ jobs:
           BLONY_UPLOAD_ENDPOINT: ${{ secrets.BLONY_UPLOAD_ENDPOINT }}
           BLONY_RANKING_CONSENT_ENDPOINT: ${{ secrets.BLONY_RANKING_CONSENT_ENDPOINT }}
           BLONY_ANNOUNCEMENT_ENDPOINT: ${{ secrets.BLONY_ANNOUNCEMENT_ENDPOINT }}
+          BLONY_HIT_DAMAGE_KEY: ${{ secrets.BLONY_HIT_DAMAGE_KEY }}
+          BLONY_HIT_DAMAGE_IV: ${{ secrets.BLONY_HIT_DAMAGE_IV }}
           BLONY_UPLOAD_ENDPOINT_VAR: ${{ vars.BLONY_UPLOAD_ENDPOINT }}
           BLONY_UPLOAD_DUNGEON_KEYWORD: ${{ vars.BLONY_UPLOAD_DUNGEON_KEYWORD }}
           BLONY_UPLOAD_ENABLED: ${{ vars.BLONY_UPLOAD_ENABLED }}
@@ -113,7 +115,11 @@ jobs:
           $hasEndpoint = -not [string]::IsNullOrWhiteSpace($endpoint)
           $hasRankingConsentEndpoint = -not [string]::IsNullOrWhiteSpace($env:BLONY_RANKING_CONSENT_ENDPOINT)
           $hasAnnouncementEndpoint = -not [string]::IsNullOrWhiteSpace($env:BLONY_ANNOUNCEMENT_ENDPOINT)
-          Write-Host "Private service inject check: secret=$hasSecret uploadEndpoint=$hasEndpoint rankingConsentEndpoint=$hasRankingConsentEndpoint announcementEndpoint=$hasAnnouncementEndpoint"
+          $hasHitDamageKey = -not [string]::IsNullOrWhiteSpace($env:BLONY_HIT_DAMAGE_KEY) -and -not [string]::IsNullOrWhiteSpace($env:BLONY_HIT_DAMAGE_IV)
+          Write-Host "Private service inject check: secret=$hasSecret uploadEndpoint=$hasEndpoint rankingConsentEndpoint=$hasRankingConsentEndpoint announcementEndpoint=$hasAnnouncementEndpoint hitDamageKey=$hasHitDamageKey"
+          if (-not $hasHitDamageKey) {
+            Write-Warning "BLONY_HIT_DAMAGE_KEY or BLONY_HIT_DAMAGE_IV is empty. Hit damage will be estimated from HP drops."
+          }
           if (-not $hasEndpoint) {
             Write-Warning "BLONY_UPLOAD_ENDPOINT is empty. Add it under Settings > Secrets and variables > Actions > Secrets."
           }
@@ -145,6 +151,12 @@ jobs:
           if ($hasAnnouncementEndpoint) {
             $announcementEndpointB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:BLONY_ANNOUNCEMENT_ENDPOINT.Trim()))
             $ldflags += "-X blonymonitorv2/internal/config.announcementEndpointInjectB64=$announcementEndpointB64"
+          }
+          if ($hasHitDamageKey) {
+            $hitDamageKeyB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:BLONY_HIT_DAMAGE_KEY.Trim()))
+            $hitDamageIVB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:BLONY_HIT_DAMAGE_IV.Trim()))
+            $ldflags += "-X blonymonitorv2/internal/config.hitDamageKeyInjectB64=$hitDamageKeyB64"
+            $ldflags += "-X blonymonitorv2/internal/config.hitDamageIVInjectB64=$hitDamageIVB64"
           }
           if ($env:BLONY_UPLOAD_DUNGEON_KEYWORD) {
             $ldflags += "-X blonymonitorv2/internal/config.uploadDungeonKeywordInject=$($env:BLONY_UPLOAD_DUNGEON_KEYWORD)"
