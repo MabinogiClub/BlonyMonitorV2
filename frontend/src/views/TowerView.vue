@@ -155,19 +155,6 @@ onUnmounted(() => {
       </div>
       <p class="tower-note">推荐按你现在的体力计算。同一种卡共用体力，用过之后胜率会下降。连续失败才出现的爱琳庇护没有算进去。</p>
 
-      <section v-if="recommendation?.current" class="team-block">
-        <h3>当前远征队 · {{ pct(recommendation.current.winRate) }}%</h3>
-        <div class="team-row">
-          <div v-for="card in recommendation.current.cards" :key="`current-${card.slot}`" class="team-card" :class="card.grade">
-            <img :src="portrait(card.id)" :alt="card.name">
-            <strong>{{ card.slotLabel }} · {{ card.name }}</strong>
-            <span>{{ card.gradeLabel }} · {{ card.attrLabel }}</span>
-            <span>{{ card.jobLabel }} · {{ card.group }}</span>
-            <span>体力 {{ shields(card.shields) }} · 缩短 {{ card.timeReduceSeconds }} 秒</span>
-          </div>
-        </div>
-      </section>
-
       <article v-for="(team, index) in recommendation?.teams || []" :key="index" class="team-block">
         <h3>{{ index === 0 ? '胜率最高' : `备选 ${index + 1}` }} · {{ pct(team.winRate) }}% · 缩短 {{ team.timeReduceSeconds }} 秒</h3>
         <div class="team-row">
