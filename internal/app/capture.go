@@ -595,6 +595,9 @@ func (a *App) processPacket(pkt *packet.GamePacket) {
 	case opcodeTowerSnapshot, opcodeTowerProgress, opcodeTowerTeam, opcodeTowerSynthesis, opcodeTowerGacha:
 		a.handleTowerPacket(pkt)
 
+	case opcodeTowerStat:
+		a.handleTowerStat(pkt)
+
 	default:
 	}
 }

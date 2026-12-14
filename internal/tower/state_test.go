@@ -24,18 +24,58 @@ func TestSnapshotSetsCollectionAndNextFloor(t *testing.T) {
 	if !state.Synced || state.HighestCleared != 17 || state.CurrentFloor != 18 {
 		t.Fatalf("state = %+v", state)
 	}
-	if state.Challenges != 40 || state.UsedToday != 1 {
-		t.Fatalf("challenges = %d used = %d", state.Challenges, state.UsedToday)
+	if state.Challenges != 40 {
+		t.Fatalf("challenges = %d", state.Challenges)
 	}
 	if state.Cards[34].Tiredness != 1 || state.Cards[13].Count != 1 {
 		t.Fatalf("cards = %+v", state.Cards)
 	}
 }
 
-func TestProgressKeepsRemainingChallenges(t *testing.T) {
+func TestProgressKeepsSeasonChallengeTotal(t *testing.T) {
 	event, ok := Decode(OpProgress, intsMessage([]int{0, 1, 1, 18, 41, 18, 69, 102, 51}))
-	if !ok || !event.HasUsedToday || event.UsedToday != 1 || event.Challenges != 41 {
+	if !ok || event.HasRemaining || event.Challenges != 41 {
 		t.Fatalf("event = %+v ok=%v", event, ok)
+	}
+}
+
+func TestStatMovesFloorAndRemaining(t *testing.T) {
+	remaining, ok := DecodeStat(packet.Message{
+		packet.NewMessageElemString("METERTC"),
+		packet.NewMessageElemInt(7),
+	})
+	if !ok || !remaining.HasRemaining || remaining.Remaining != 7 {
+		t.Fatalf("remaining = %+v ok=%v", remaining, ok)
+	}
+	cleared, ok := DecodeStat(packet.Message{
+		packet.NewMessageElemString("METEF"),
+		packet.NewMessageElemInt(21),
+	})
+	if !ok || !cleared.FloorForce || cleared.Floor != 21 {
+		t.Fatalf("floor = %+v ok=%v", cleared, ok)
+	}
+	state := State{HighestCleared: 19, CurrentFloor: 20, Remaining: -1}
+	state.Apply(remaining, 1)
+	fought, ok := Decode(OpTeam, intsMessage([]int{0, 3, 65, 2, 1, 20, 1, 1, 21, 1, 0, 20, 4270, 2, 65, 20, 21, 1, 20, 44, 20, 69, 102, 51}))
+	if !ok {
+		t.Fatal("team packet was not decoded")
+	}
+	state.Apply(fought, 2)
+	state.Apply(cleared, 3)
+	state.Apply(fought, 4)
+	if state.CurrentFloor != 21 || state.HighestCleared != 20 || state.Remaining != 7 {
+		t.Fatalf("state floor=%d cleared=%d remaining=%d", state.CurrentFloor, state.HighestCleared, state.Remaining)
+	}
+	spent, ok := DecodeStat(packet.Message{
+		packet.NewMessageElemString("METERTC"),
+		packet.NewMessageElemInt(6),
+	})
+	if !ok {
+		t.Fatal("spent stat was not decoded")
+	}
+	state.Apply(spent, 5)
+	if state.Remaining != 6 || state.CurrentFloor != 21 {
+		t.Fatalf("after spend floor=%d remaining=%d", state.CurrentFloor, state.Remaining)
 	}
 }
 

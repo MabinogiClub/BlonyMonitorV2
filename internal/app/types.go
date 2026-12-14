@@ -46,6 +46,7 @@ const (
 	opcodeTowerTeam            = 0x39ca1
 	opcodeTowerSynthesis       = 0x39ca5
 	opcodeTowerGacha           = 0x39ca7
+	opcodeTowerStat            = 0x21208 // 角色属性，含当前层 METEF 和剩余挑战 METERTC
 )
 
 const (

@@ -31,7 +31,7 @@ type ViewState struct {
 	CurrentFloor   int        `json:"currentFloor"`
 	HighestCleared int        `json:"highestCleared"`
 	Challenges     int        `json:"challenges"`
-	UsedToday      int        `json:"usedToday"`
+	Remaining      int        `json:"remaining"`
 	ChallengeLimit int        `json:"challengeLimit"`
 	OwnedSpecies   int        `json:"ownedSpecies"`
 	OwnedCopies    int        `json:"ownedCopies"`
@@ -100,7 +100,7 @@ func BuildView(state State) ViewState {
 		CurrentFloor:   state.CurrentFloor,
 		HighestCleared: state.HighestCleared,
 		Challenges:     state.Challenges,
-		UsedToday:      state.UsedToday,
+		Remaining:      state.Remaining,
 		ChallengeLimit: dailyChallengeLimit,
 		Cards:          make([]CardView, 0, len(cardCatalog)),
 	}

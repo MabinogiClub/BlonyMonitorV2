@@ -17,14 +17,14 @@ type towerFile struct {
 	HighestCleared int               `json:"highestCleared"`
 	CurrentFloor   int               `json:"currentFloor"`
 	Challenges     int               `json:"challenges"`
-	UsedToday      *int              `json:"usedToday"`
+	Remaining      *int              `json:"remaining"`
 	Team           []int             `json:"team"`
 	HasTeam        bool              `json:"hasTeam"`
 	Synced         bool              `json:"synced"`
 	UpdatedAt      int64             `json:"updatedAt"`
 }
 
-func usedTodayOrUnknown(value *int) int {
+func remainingOrUnknown(value *int) int {
 	if value == nil {
 		return -1
 	}
@@ -50,7 +50,7 @@ func (a *App) loadTowerState() {
 		HighestCleared: file.HighestCleared,
 		CurrentFloor:   file.CurrentFloor,
 		Challenges:     file.Challenges,
-		UsedToday:      usedTodayOrUnknown(file.UsedToday),
+		Remaining:      remainingOrUnknown(file.Remaining),
 		HasTeam:        file.HasTeam,
 		Synced:         file.Synced,
 		UpdatedAt:      file.UpdatedAt,
@@ -85,7 +85,7 @@ func (a *App) saveTowerState() {
 		HighestCleared: snap.HighestCleared,
 		CurrentFloor:   snap.CurrentFloor,
 		Challenges:     snap.Challenges,
-		UsedToday:      &snap.UsedToday,
+		Remaining:      &snap.Remaining,
 		HasTeam:        snap.HasTeam,
 		Synced:         snap.Synced,
 		UpdatedAt:      snap.UpdatedAt,
@@ -118,6 +118,21 @@ func (a *App) handleTowerPacket(pkt *packet.GamePacket) {
 	if !ok {
 		return
 	}
+	a.applyTowerEvent(pkt, event)
+}
+
+func (a *App) handleTowerStat(pkt *packet.GamePacket) {
+	if pkt == nil {
+		return
+	}
+	event, ok := tower.DecodeStat(pkt.Msg)
+	if !ok {
+		return
+	}
+	a.applyTowerEvent(pkt, event)
+}
+
+func (a *App) applyTowerEvent(pkt *packet.GamePacket, event tower.Event) {
 	at := pkt.At.UnixMilli()
 	if pkt.At.IsZero() {
 		at = time.Now().UnixMilli()

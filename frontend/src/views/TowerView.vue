@@ -23,7 +23,7 @@ const emptyState = (): TowerState => ({
   currentFloor: 1,
   highestCleared: 0,
   challenges: 0,
-  usedToday: -1,
+  remaining: -1,
   challengeLimit: 10,
   ownedSpecies: 0,
   ownedCopies: 0,
@@ -42,9 +42,8 @@ const query = ref('')
 
 const floor = computed(() => manualFloor.value ?? (state.value.currentFloor || 1))
 const remainingChallenges = computed(() => {
-  if (state.value.usedToday < 0) return null
-  const limit = state.value.challengeLimit || 10
-  return Math.max(0, limit - state.value.usedToday)
+  if (state.value.remaining < 0) return null
+  return state.value.remaining
 })
 const ownedCards = computed(() => state.value.cards.filter(card => card.owned))
 const visibleCards = computed(() => {

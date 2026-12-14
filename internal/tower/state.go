@@ -18,8 +18,9 @@ type State struct {
 	Challenges     int
 	Team           [3]int
 	HasTeam        bool
-	// UsedToday is challenges already spent since 07:00. -1 means unknown.
-	UsedToday int
+	// Remaining is the daily challenges still left, shown as the numerator of 6/10.
+	// -1 means the stat has not arrived yet.
+	Remaining int
 	Synced    bool
 	UpdatedAt int64
 }
@@ -51,8 +52,9 @@ type Event struct {
 	Challenges   int
 	Floor        int
 	Team         *[3]int
-	UsedToday    int
-	HasUsedToday bool
+	FloorForce   bool
+	Remaining    int
+	HasRemaining bool
 }
 
 func (s *State) Apply(event Event, at int64) bool {
@@ -73,8 +75,8 @@ func (s *State) Apply(event Event, at int64) bool {
 		if event.Challenges >= 0 {
 			s.Challenges = event.Challenges
 		}
-		if event.HasUsedToday {
-			s.UsedToday = event.UsedToday
+		if event.HasRemaining {
+			s.Remaining = event.Remaining
 		}
 		s.HasTeam = false
 		s.Team = [3]int{}
@@ -96,7 +98,11 @@ func (s *State) Apply(event Event, at int64) bool {
 		if event.Floor-1 > s.HighestCleared {
 			s.HighestCleared = event.Floor - 1
 		}
-		s.CurrentFloor = event.Floor
+		// A finished attempt reports the floor that was fought. The live floor
+		// stat (METEF) is the one that moves the page forward after a clear.
+		if event.FloorForce || event.Floor >= s.CurrentFloor {
+			s.CurrentFloor = event.Floor
+		}
 		changed = true
 	}
 	if event.Team != nil {
@@ -108,8 +114,8 @@ func (s *State) Apply(event Event, at int64) bool {
 		s.Challenges = event.Challenges
 		changed = true
 	}
-	if event.HasUsedToday && !event.Snapshot {
-		s.UsedToday = event.UsedToday
+	if event.HasRemaining && !event.Snapshot {
+		s.Remaining = event.Remaining
 		changed = true
 	}
 	if changed {
@@ -148,12 +154,7 @@ func Decode(op uint32, msg packet.Message) (Event, bool) {
 		if !ok {
 			return Event{}, false
 		}
-		event := Event{Challenges: challenges}
-		if used, ok := usedToday(values); ok {
-			event.UsedToday = used
-			event.HasUsedToday = true
-		}
-		return event, true
+		return Event{Challenges: challenges}, true
 	default:
 		return Event{}, false
 	}
@@ -217,10 +218,6 @@ func decodeSnapshot(values []int) (Event, bool) {
 	event := Event{Snapshot: true, Cards: cards, Highest: highest, Challenges: -1}
 	if challenges, ok := challengesFromTail(rest); ok {
 		event.Challenges = challenges
-	}
-	if used, ok := usedToday(rest); ok {
-		event.UsedToday = used
-		event.HasUsedToday = true
 	}
 	return event, true
 }
@@ -322,27 +319,43 @@ func validTeam(team [3]int) bool {
 	return true
 }
 
-// usedToday reads challenges spent since the 07:00 reset.
-// Snapshot tails are [used, misc, floor, total, floor, species, 102, extra].
-// Progress packets add a leading status byte. The client shows 10-used, which
-// is the 9/10 remaining line under the expedition.
-func usedToday(values []int) (int, bool) {
-	if !hasProgressTail(values) {
-		return 0, false
+// DecodeStat reads one character stat. METEF is the floor the client is on
+// after a clear, and METERTC is the remaining daily challenges.
+func DecodeStat(msg packet.Message) (Event, bool) {
+	key := ""
+	for _, elem := range msg {
+		switch elem.Type() {
+		case packet.MessageElemTypeString:
+			name, _ := elem.Data().(string)
+			if len(name) >= 4 && name[:4] == "METE" {
+				key = name
+			}
+		case packet.MessageElemTypeInt:
+			if key == "" {
+				continue
+			}
+			value := int(elem.Data().(uint32))
+			event := Event{Challenges: -1}
+			switch key {
+			case "METEF", "METEBFL":
+				if value < 1 || value > 100 {
+					return Event{}, false
+				}
+				event.Floor = value
+				event.FloorForce = key == "METEF"
+			case "METERTC":
+				if value < 0 || value > 20 {
+					return Event{}, false
+				}
+				event.Remaining = value
+				event.HasRemaining = true
+			default:
+				return Event{}, false
+			}
+			return event, true
+		}
 	}
-	var used int
-	switch len(values) {
-	case 8:
-		used = values[0]
-	case 9:
-		used = values[1]
-	default:
-		return 0, false
-	}
-	if used < 0 || used > 20 {
-		return 0, false
-	}
-	return used, true
+	return Event{}, false
 }
 
 func hasProgressTail(values []int) bool {
