@@ -567,6 +567,8 @@ interface TowerState {
   currentFloor: number
   highestCleared: number
   challenges: number
+  usedToday: number
+  challengeLimit: number
   ownedSpecies: number
   ownedCopies: number
   hasTeam: boolean

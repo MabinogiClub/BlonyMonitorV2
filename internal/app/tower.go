@@ -17,10 +17,18 @@ type towerFile struct {
 	HighestCleared int               `json:"highestCleared"`
 	CurrentFloor   int               `json:"currentFloor"`
 	Challenges     int               `json:"challenges"`
+	UsedToday      *int              `json:"usedToday"`
 	Team           []int             `json:"team"`
 	HasTeam        bool              `json:"hasTeam"`
 	Synced         bool              `json:"synced"`
 	UpdatedAt      int64             `json:"updatedAt"`
+}
+
+func usedTodayOrUnknown(value *int) int {
+	if value == nil {
+		return -1
+	}
+	return *value
 }
 
 func towerStatePath() string {
@@ -42,6 +50,7 @@ func (a *App) loadTowerState() {
 		HighestCleared: file.HighestCleared,
 		CurrentFloor:   file.CurrentFloor,
 		Challenges:     file.Challenges,
+		UsedToday:      usedTodayOrUnknown(file.UsedToday),
 		HasTeam:        file.HasTeam,
 		Synced:         file.Synced,
 		UpdatedAt:      file.UpdatedAt,
@@ -76,6 +85,7 @@ func (a *App) saveTowerState() {
 		HighestCleared: snap.HighestCleared,
 		CurrentFloor:   snap.CurrentFloor,
 		Challenges:     snap.Challenges,
+		UsedToday:      &snap.UsedToday,
 		HasTeam:        snap.HasTeam,
 		Synced:         snap.Synced,
 		UpdatedAt:      snap.UpdatedAt,

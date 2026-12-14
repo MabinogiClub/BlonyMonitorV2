@@ -256,6 +256,7 @@ func (a *App) Startup(ctx context.Context) {
 	} else {
 		a.farmStatsStore = store
 	}
+	a.tower.UsedToday = -1
 	a.loadTowerState()
 
 	runtime.WindowSetAlwaysOnTop(ctx, a.alwaysOnTop)

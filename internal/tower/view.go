@@ -1,5 +1,7 @@
 package tower
 
+const dailyChallengeLimit = 10
+
 // CardView is one catalog card merged with the account's ownership.
 type CardView struct {
 	ID                int    `json:"id"`
@@ -29,6 +31,8 @@ type ViewState struct {
 	CurrentFloor   int        `json:"currentFloor"`
 	HighestCleared int        `json:"highestCleared"`
 	Challenges     int        `json:"challenges"`
+	UsedToday      int        `json:"usedToday"`
+	ChallengeLimit int        `json:"challengeLimit"`
 	OwnedSpecies   int        `json:"ownedSpecies"`
 	OwnedCopies    int        `json:"ownedCopies"`
 	HasTeam        bool       `json:"hasTeam"`
@@ -96,6 +100,8 @@ func BuildView(state State) ViewState {
 		CurrentFloor:   state.CurrentFloor,
 		HighestCleared: state.HighestCleared,
 		Challenges:     state.Challenges,
+		UsedToday:      state.UsedToday,
+		ChallengeLimit: dailyChallengeLimit,
 		Cards:          make([]CardView, 0, len(cardCatalog)),
 	}
 	if view.CurrentFloor == 0 {

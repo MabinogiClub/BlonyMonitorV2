@@ -24,11 +24,18 @@ func TestSnapshotSetsCollectionAndNextFloor(t *testing.T) {
 	if !state.Synced || state.HighestCleared != 17 || state.CurrentFloor != 18 {
 		t.Fatalf("state = %+v", state)
 	}
-	if state.Challenges != 40 {
-		t.Fatalf("challenges = %d", state.Challenges)
+	if state.Challenges != 40 || state.UsedToday != 1 {
+		t.Fatalf("challenges = %d used = %d", state.Challenges, state.UsedToday)
 	}
 	if state.Cards[34].Tiredness != 1 || state.Cards[13].Count != 1 {
 		t.Fatalf("cards = %+v", state.Cards)
+	}
+}
+
+func TestProgressKeepsRemainingChallenges(t *testing.T) {
+	event, ok := Decode(OpProgress, intsMessage([]int{0, 1, 1, 18, 41, 18, 69, 102, 51}))
+	if !ok || !event.HasUsedToday || event.UsedToday != 1 || event.Challenges != 41 {
+		t.Fatalf("event = %+v ok=%v", event, ok)
 	}
 }
 

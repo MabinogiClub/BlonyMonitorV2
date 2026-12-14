@@ -23,6 +23,8 @@ const emptyState = (): TowerState => ({
   currentFloor: 1,
   highestCleared: 0,
   challenges: 0,
+  usedToday: -1,
+  challengeLimit: 10,
   ownedSpecies: 0,
   ownedCopies: 0,
   hasTeam: false,
@@ -39,6 +41,11 @@ const attrFilter = ref('all')
 const query = ref('')
 
 const floor = computed(() => manualFloor.value ?? (state.value.currentFloor || 1))
+const remainingChallenges = computed(() => {
+  if (state.value.usedToday < 0) return null
+  const limit = state.value.challengeLimit || 10
+  return Math.max(0, limit - state.value.usedToday)
+})
 const ownedCards = computed(() => state.value.cards.filter(card => card.owned))
 const visibleCards = computed(() => {
   const terms = query.value.trim().toLowerCase()
@@ -128,6 +135,7 @@ onUnmounted(() => {
       <div class="tower-summary">
         <div>
           <strong>第 {{ floor }} 层</strong>
+          <span v-if="remainingChallenges !== null" class="remaining">剩余挑战 {{ remainingChallenges }}/{{ state.challengeLimit || 10 }}</span>
           <span>已通过 {{ state.highestCleared }} 层 · {{ state.ownedSpecies }} 种 · {{ state.ownedCopies }} 张</span>
         </div>
         <div class="floor-stepper">
@@ -153,11 +161,10 @@ onUnmounted(() => {
         <div class="team-row">
           <div v-for="card in recommendation.current.cards" :key="`current-${card.slot}`" class="team-card" :class="card.grade">
             <img :src="portrait(card.id)" :alt="card.name">
-            <div>
-              <strong>{{ card.slotLabel }} · {{ card.name }}</strong>
-              <span>{{ card.gradeLabel }} · {{ card.attrLabel }} · {{ card.jobLabel }} · {{ card.group }}</span>
-              <span>体力 {{ shields(card.shields) }} · {{ pct(card.effective) }}% · 缩短 {{ card.timeReduceSeconds }} 秒</span>
-            </div>
+            <strong>{{ card.slotLabel }} · {{ card.name }}</strong>
+            <span>{{ card.gradeLabel }} · {{ card.attrLabel }}</span>
+            <span>{{ card.jobLabel }} · {{ card.group }}</span>
+            <span>体力 {{ shields(card.shields) }} · 缩短 {{ card.timeReduceSeconds }} 秒</span>
           </div>
         </div>
       </section>
@@ -167,11 +174,10 @@ onUnmounted(() => {
         <div class="team-row">
           <div v-for="card in team.cards" :key="`${index}-${card.slot}`" class="team-card" :class="card.grade">
             <img :src="portrait(card.id)" :alt="card.name">
-            <div>
-              <strong>{{ card.slotLabel }} · {{ card.name }}</strong>
-              <span>{{ card.gradeLabel }} · {{ card.attrLabel }} · {{ card.jobLabel }} · {{ card.group }}</span>
-              <span>体力 {{ shields(card.shields) }} · {{ pct(card.effective) }}% · 缩短 {{ card.timeReduceSeconds }} 秒 · x{{ card.count }}</span>
-            </div>
+            <strong>{{ card.slotLabel }} · {{ card.name }}</strong>
+            <span>{{ card.gradeLabel }} · {{ card.attrLabel }}</span>
+            <span>{{ card.jobLabel }} · {{ card.group }}</span>
+            <span>体力 {{ shields(card.shields) }}<template v-if="card.shields < 3"> · {{ pct(card.effective) }}%</template> · 缩短 {{ card.timeReduceSeconds }} 秒</span>
           </div>
         </div>
         <ul class="breakdown">
@@ -198,21 +204,19 @@ onUnmounted(() => {
       <div v-if="visibleCards.length === 0" class="tower-empty">没有符合条件的卡牌。</div>
       <div v-else class="card-grid">
         <article v-for="card in visibleCards" :key="card.id" class="card-tile" :class="card.grade">
-          <img :src="portrait(card.id)" :alt="card.name">
-          <div class="card-body">
-            <div class="card-title">
-              <strong>{{ card.name }}</strong>
-              <span>x{{ card.count }}</span>
-            </div>
-            <div class="card-tags">
-              <em :class="card.grade">{{ card.gradeLabel }}</em>
-              <em :class="card.attr">{{ card.attrLabel }}</em>
-              <em>{{ card.slotLabel }}</em>
-            </div>
-            <p>{{ card.jobLabel }} · {{ card.group }}</p>
-            <p>体力 {{ shields(card.shields) }}<template v-if="card.shields < 3"> · 实际 {{ pct(card.effective) }}%</template></p>
-            <p>战斗缩短 {{ card.timeReduceSeconds }} 秒 · 胜率 +{{ card.bonus }}%</p>
+          <div class="card-portrait">
+            <img :src="portrait(card.id)" :alt="card.name">
+            <b>x{{ card.count }}</b>
           </div>
+          <strong>{{ card.name }}</strong>
+          <div class="card-tags">
+            <em :class="card.grade">{{ card.gradeLabel }}</em>
+            <em :class="card.attr">{{ card.attrLabel }}</em>
+            <em>{{ card.slotLabel }}</em>
+          </div>
+          <p>{{ card.jobLabel }} · {{ card.group }}</p>
+          <p>体力 {{ shields(card.shields) }}<template v-if="card.shields < 3"> · {{ pct(card.effective) }}%</template></p>
+          <p>缩短 {{ card.timeReduceSeconds }} 秒 · +{{ card.bonus }}%</p>
         </article>
       </div>
     </div>
@@ -283,8 +287,13 @@ onUnmounted(() => {
   }
 
   span {
+    display: block;
     color: #9a9a9a;
     font-size: 11px;
+  }
+
+  .remaining {
+    color: #ffe082;
   }
 }
 
@@ -342,53 +351,93 @@ onUnmounted(() => {
   }
 }
 
-.team-row,
-.card-grid {
+.team-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.team-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-}
-
-.team-card,
-.card-tile {
-  display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
+  text-align: center;
 }
 
-.team-card img,
-.card-tile img {
-  width: 42px;
-  height: 54px;
+.team-card img {
+  width: 72px;
+  height: 92px;
   object-fit: cover;
   border-radius: 4px;
   background: #111;
 }
 
-.team-card div,
-.card-body {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.team-card strong,
-.card-title strong {
+.team-card strong {
   color: #fff;
   font-size: 12px;
 }
 
-.team-card span,
-.card-body p {
-  margin: 0;
+.team-card span {
   color: #bdbdbd;
   font-size: 11px;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: 8px;
+}
+
+.card-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  text-align: center;
+
+  &.master { border-color: rgba(255, 237, 119, 0.55); }
+  &.epic { border-color: rgba(227, 195, 255, 0.55); }
+  &.rare { border-color: rgba(24, 255, 0, 0.35); }
+
+  strong {
+    color: #fff;
+    font-size: 12px;
+  }
+
+  p {
+    margin: 0;
+    color: #bdbdbd;
+    font-size: 10px;
+  }
+}
+
+.card-portrait {
+  position: relative;
+  width: 100%;
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 142 / 180;
+    object-fit: cover;
+    border-radius: 4px;
+    background: #111;
+  }
+
+  b {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    color: #fff;
+    font-size: 11px;
+    text-shadow: 0 1px 2px #000;
+  }
 }
 
 .breakdown {
@@ -433,22 +482,14 @@ onUnmounted(() => {
   }
 }
 
-.card-tile {
-  padding: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
-
-  &.master { border-color: rgba(255, 237, 119, 0.55); }
-  &.epic { border-color: rgba(227, 195, 255, 0.55); }
-  &.rare { border-color: rgba(24, 255, 0, 0.35); }
-}
-
 .team-card.master strong { color: #ffed77; }
 .team-card.epic strong { color: #e3c3ff; }
 .team-card.rare strong { color: #b2ff59; }
 
-.card-title {
-  justify-content: space-between;
+.card-tags {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
 }
 
 .card-tags em {

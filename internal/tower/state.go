@@ -18,8 +18,10 @@ type State struct {
 	Challenges     int
 	Team           [3]int
 	HasTeam        bool
-	Synced         bool
-	UpdatedAt      int64
+	// UsedToday is challenges already spent since 07:00. -1 means unknown.
+	UsedToday int
+	Synced    bool
+	UpdatedAt int64
 }
 
 func (s State) Clone() State {
@@ -43,12 +45,14 @@ func (s *State) ownedSlice() []OwnedCard {
 
 // Event is one decoded tower packet.
 type Event struct {
-	Snapshot   bool
-	Cards      []OwnedCard
-	Highest    int
-	Challenges int
-	Floor      int
-	Team       *[3]int
+	Snapshot     bool
+	Cards        []OwnedCard
+	Highest      int
+	Challenges   int
+	Floor        int
+	Team         *[3]int
+	UsedToday    int
+	HasUsedToday bool
 }
 
 func (s *State) Apply(event Event, at int64) bool {
@@ -68,6 +72,9 @@ func (s *State) Apply(event Event, at int64) bool {
 		s.CurrentFloor = nextChallengeFloor(event.Highest)
 		if event.Challenges >= 0 {
 			s.Challenges = event.Challenges
+		}
+		if event.HasUsedToday {
+			s.UsedToday = event.UsedToday
 		}
 		s.HasTeam = false
 		s.Team = [3]int{}
@@ -99,6 +106,10 @@ func (s *State) Apply(event Event, at int64) bool {
 	}
 	if event.Challenges >= 0 && !event.Snapshot {
 		s.Challenges = event.Challenges
+		changed = true
+	}
+	if event.HasUsedToday && !event.Snapshot {
+		s.UsedToday = event.UsedToday
 		changed = true
 	}
 	if changed {
@@ -137,7 +148,12 @@ func Decode(op uint32, msg packet.Message) (Event, bool) {
 		if !ok {
 			return Event{}, false
 		}
-		return Event{Challenges: challenges}, true
+		event := Event{Challenges: challenges}
+		if used, ok := usedToday(values); ok {
+			event.UsedToday = used
+			event.HasUsedToday = true
+		}
+		return event, true
 	default:
 		return Event{}, false
 	}
@@ -201,6 +217,10 @@ func decodeSnapshot(values []int) (Event, bool) {
 	event := Event{Snapshot: true, Cards: cards, Highest: highest, Challenges: -1}
 	if challenges, ok := challengesFromTail(rest); ok {
 		event.Challenges = challenges
+	}
+	if used, ok := usedToday(rest); ok {
+		event.UsedToday = used
+		event.HasUsedToday = true
 	}
 	return event, true
 }
@@ -302,10 +322,37 @@ func validTeam(team [3]int) bool {
 	return true
 }
 
+// usedToday reads challenges spent since the 07:00 reset.
+// Snapshot tails are [used, misc, floor, total, floor, species, 102, extra].
+// Progress packets add a leading status byte. The client shows 10-used, which
+// is the 9/10 remaining line under the expedition.
+func usedToday(values []int) (int, bool) {
+	if !hasProgressTail(values) {
+		return 0, false
+	}
+	var used int
+	switch len(values) {
+	case 8:
+		used = values[0]
+	case 9:
+		used = values[1]
+	default:
+		return 0, false
+	}
+	if used < 0 || used > 20 {
+		return 0, false
+	}
+	return used, true
+}
+
+func hasProgressTail(values []int) bool {
+	return len(values) >= 6 && values[len(values)-2] == 102
+}
+
 // challengesFromTail reads the progress suffix
 // [floor, challenges, floor, species, 102, extra].
 func challengesFromTail(values []int) (int, bool) {
-	if len(values) < 6 || values[len(values)-2] != 102 {
+	if !hasProgressTail(values) {
 		return 0, false
 	}
 	floor := values[len(values)-6]

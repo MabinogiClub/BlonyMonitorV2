@@ -732,7 +732,7 @@ export async function getSelfEquipmentState(): Promise<SelfEquipmentState> {
 
 export async function getTowerState(): Promise<TowerState> {
   if (!isWailsReady()) {
-    return { synced: false, updatedAt: 0, currentFloor: 1, highestCleared: 0, challenges: 0, ownedSpecies: 0, ownedCopies: 0, hasTeam: false, team: [], cards: [] }
+    return { synced: false, updatedAt: 0, currentFloor: 1, highestCleared: 0, challenges: 0, usedToday: -1, challengeLimit: 10, ownedSpecies: 0, ownedCopies: 0, hasTeam: false, team: [], cards: [] }
   }
   return await window.go.app.App.GetTowerState()
 }
