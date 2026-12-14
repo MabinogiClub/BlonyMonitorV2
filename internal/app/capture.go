@@ -592,6 +592,9 @@ func (a *App) processPacket(pkt *packet.GamePacket) {
 	case opcodeMapChange:
 		a.handleMapChange(pkt)
 
+	case opcodeTowerSnapshot, opcodeTowerProgress, opcodeTowerTeam, opcodeTowerSynthesis, opcodeTowerGacha:
+		a.handleTowerPacket(pkt)
+
 	default:
 	}
 }

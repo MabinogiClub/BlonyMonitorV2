@@ -41,6 +41,11 @@ const (
 	opcodeBankInventory        = 0x7212
 	opcodeDressingRoom         = 0x96ca
 	opcodeCashInventory        = 0xa43d
+	opcodeTowerSnapshot        = 0x39c9c
+	opcodeTowerProgress        = 0x39ca0
+	opcodeTowerTeam            = 0x39ca1
+	opcodeTowerSynthesis       = 0x39ca5
+	opcodeTowerGacha           = 0x39ca7
 )
 
 const (

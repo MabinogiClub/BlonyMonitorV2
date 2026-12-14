@@ -15,6 +15,7 @@ import (
 	"blonymonitorv2/internal/config"
 	"blonymonitorv2/internal/farmstats"
 	"blonymonitorv2/internal/inventory"
+	"blonymonitorv2/internal/tower"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -46,59 +47,59 @@ var (
 
 // App ????
 type App struct {
-	ctx                         context.Context
-	cancel                      context.CancelFunc
-	mu                          sync.RWMutex
-	entities                    map[string]*EntityInfo
-	equipmentDetails            map[string]map[uint32]EquipmentInfo
-	equipmentHistory            map[string]map[uint32][]DurabilitySample
-	selfEquipmentSlots          map[uint32]SelfEquipmentSlot
-	selfEquipmentByInstance     map[uint64]uint32
-	selfEquipmentItemCache      map[uint64]SelfEquipmentSlot // 含背包物品，供手动拖拽换装还原
-	selfEquipmentRecent         []DurabilitySample
-	selfEquipmentCapturedAt     int64
-	selfEquipmentCharacter      string
-	creatureLib                 map[string]string
-	damages                     []DamageRecord
-	eventLogs                   []EventLog
-	connected                   bool
-	statusMsg                   string
-	region                      string
-	resourceURL                 string
-	channelName                 string
-	smugglerNotice              *SmugglerNotice
-	serverIP                    string
-	serverPort                  uint16
-	attackerStats               map[string]*attackerAggStats
-	skillStats                  map[string]map[int]*skillAggStats
-	cumulativeAttackerStats     map[string]*cumulativeAttackerAggStats
-	totalDamage                 float64
-	takenStats                  map[string]*targetAggStats
-	targetDamages               map[string][]DamageRecord
-	damageSeq                   int64
-	damageSeqAtLastAutoSave     int64
-	detailResetPending          bool
-	bossHP                      map[string]*BossHPInfo
-	bossHPHistory               map[string][]BossHPRecord
-	bossHPWatch                 map[string]*BossHPWatchState
-	bossHPPending               map[string]*BossHPPendingDamageWindow
-	chartAggData                map[string]*chartAttackerData
-	targetChartAggData          map[string]map[string]*chartAttackerData
-	attackerTimerMgr            *AttackerTimerManager
-	targetTimerMgr              *TargetTimerManager
-	dpsUpdateThrottler          *DPSUpdateThrottler
-	dpsRefreshSettings          DPSRefreshSettings
-	exportDamageMu              sync.Mutex
-	exportDamageCache           map[int64]float64
-	exportDamageDirty           bool
-	exportDamageBuiltAt         time.Time
-	autoDetect                  bool
-	selectedChannel             int
-	captureCancel               context.CancelFunc
-	manualNic                   string
-	captureNic                  string
-	clickThrough                bool
-	opacity                     int
+	ctx                     context.Context
+	cancel                  context.CancelFunc
+	mu                      sync.RWMutex
+	entities                map[string]*EntityInfo
+	equipmentDetails        map[string]map[uint32]EquipmentInfo
+	equipmentHistory        map[string]map[uint32][]DurabilitySample
+	selfEquipmentSlots      map[uint32]SelfEquipmentSlot
+	selfEquipmentByInstance map[uint64]uint32
+	selfEquipmentItemCache  map[uint64]SelfEquipmentSlot // 含背包物品，供手动拖拽换装还原
+	selfEquipmentRecent     []DurabilitySample
+	selfEquipmentCapturedAt int64
+	selfEquipmentCharacter  string
+	creatureLib             map[string]string
+	damages                 []DamageRecord
+	eventLogs               []EventLog
+	connected               bool
+	statusMsg               string
+	region                  string
+	resourceURL             string
+	channelName             string
+	smugglerNotice          *SmugglerNotice
+	serverIP                string
+	serverPort              uint16
+	attackerStats           map[string]*attackerAggStats
+	skillStats              map[string]map[int]*skillAggStats
+	cumulativeAttackerStats map[string]*cumulativeAttackerAggStats
+	totalDamage             float64
+	takenStats              map[string]*targetAggStats
+	targetDamages           map[string][]DamageRecord
+	damageSeq               int64
+	damageSeqAtLastAutoSave int64
+	detailResetPending      bool
+	bossHP                  map[string]*BossHPInfo
+	bossHPHistory           map[string][]BossHPRecord
+	bossHPWatch             map[string]*BossHPWatchState
+	bossHPPending           map[string]*BossHPPendingDamageWindow
+	chartAggData            map[string]*chartAttackerData
+	targetChartAggData      map[string]map[string]*chartAttackerData
+	attackerTimerMgr        *AttackerTimerManager
+	targetTimerMgr          *TargetTimerManager
+	dpsUpdateThrottler      *DPSUpdateThrottler
+	dpsRefreshSettings      DPSRefreshSettings
+	exportDamageMu          sync.Mutex
+	exportDamageCache       map[int64]float64
+	exportDamageDirty       bool
+	exportDamageBuiltAt     time.Time
+	autoDetect              bool
+	selectedChannel         int
+	captureCancel           context.CancelFunc
+	manualNic               string
+	captureNic              string
+	clickThrough            bool
+	opacity                 int
 	// Read without a.mu: sound callbacks run while status handlers hold it.
 	soundVolume                 atomic.Int32
 	hiddenDamage                hiddenDamageTracker
@@ -147,6 +148,8 @@ type App struct {
 	lifeCoinPending             map[string]*lifeCoinPendingSync
 	lifeCoinPendingGeneration   uint64
 	lifeCoinSyncMu              sync.Mutex
+	towerMu                     sync.Mutex
+	tower                       tower.State
 	onHide                      func()
 }
 
@@ -253,6 +256,7 @@ func (a *App) Startup(ctx context.Context) {
 	} else {
 		a.farmStatsStore = store
 	}
+	a.loadTowerState()
 
 	runtime.WindowSetAlwaysOnTop(ctx, a.alwaysOnTop)
 

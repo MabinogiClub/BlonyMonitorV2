@@ -5,6 +5,7 @@ import {
   mdiAccountGroupOutline,
   mdiBellRingOutline,
   mdiBagPersonalOutline,
+  mdiCastle,
   mdiCogOutline,
   mdiHome,
   mdiSproutOutline,
@@ -37,6 +38,7 @@ const navigation = [
   { name: 'trade', title: '贸易助手', icon: mdiTruckCargoContainer },
   { name: 'equipment', title: '装备耐久', icon: mdiTshirtCrew },
   { name: 'inventory', title: '背包管理', icon: mdiBagPersonalOutline },
+  { name: 'tower', title: '爱琳之塔', icon: mdiCastle },
 ]
 
 const activePage = computed(() => pageOfTab(appStore.activeTab))

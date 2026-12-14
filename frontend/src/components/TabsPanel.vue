@@ -13,6 +13,7 @@ import BuffCustomView from '../views/BuffCustomView.vue'
 import FarmView from '../views/FarmView.vue'
 import EquipmentView from '../views/EquipmentView.vue'
 import InventoryView from '../views/InventoryView.vue'
+import TowerView from '../views/TowerView.vue'
 import TradeView from '../views/TradeView.vue'
 
 const appStore = useAppStore()
@@ -86,6 +87,7 @@ onUnmounted(() => {
       :class="{
         'history-tab-content': appStore.activeTab === 'history',
         'inventory-tab-content': appStore.activeTab === 'inventory',
+        'tower-tab-content': appStore.activeTab === 'tower',
       }"
     >
       <HomeView v-if="appStore.activeTab === 'home'" />
@@ -100,6 +102,7 @@ onUnmounted(() => {
       <TradeView v-else-if="isTradePage" :section="appStore.activeTab" />
       <EquipmentView v-else-if="appStore.activeTab === 'equipment'" />
       <InventoryView v-else-if="appStore.activeTab === 'inventory'" />
+      <TowerView v-else-if="appStore.activeTab === 'tower'" />
     </div>
   </div>
 </template>
@@ -186,7 +189,8 @@ onUnmounted(() => {
     padding: 4px 6px;
   }
 
-  &.inventory-tab-content {
+  &.inventory-tab-content,
+  &.tower-tab-content {
     min-width: 0;
     overflow: hidden;
     box-sizing: border-box;

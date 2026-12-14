@@ -52,6 +52,8 @@ interface GoApp {
   GetAllPCEntities(): Promise<EntityInfo[]>
   GetSelfEquipmentState(): Promise<SelfEquipmentState>
   GetInventoryState(): Promise<InventoryState>
+  GetTowerState(): Promise<TowerState>
+  GetTowerRecommendation(floor: number): Promise<TowerRecommendation>
   GetCharacterBackpackCounts(holderID: string): Promise<Record<number, number>>
   GetItemDisplayNames(ids: number[]): Promise<Record<number, string>>
   GetAllCreatures(): Promise<CreatureInfo[]>
@@ -536,6 +538,90 @@ interface InventoryRow {
   container: 'backpack' | 'bank' | 'gacha' | 'dressing' | 'cash' | 'currency' | 'moonlight' | 'farm'
   subLocation?: string
   updatedAt: number
+}
+
+interface TowerCard {
+  id: number
+  name: string
+  grade: string
+  gradeLabel: string
+  group: string
+  job: string
+  jobLabel: string
+  attr: string
+  attrLabel: string
+  slot: string
+  slotLabel: string
+  bonus: number
+  effective: number
+  timeReduceSeconds: number
+  count: number
+  tiredness: number
+  shields: number
+  owned: boolean
+}
+
+interface TowerState {
+  synced: boolean
+  updatedAt: number
+  currentFloor: number
+  highestCleared: number
+  challenges: number
+  ownedSpecies: number
+  ownedCopies: number
+  hasTeam: boolean
+  team: number[]
+  cards: TowerCard[]
+}
+
+interface TowerTeamCard {
+  id: number
+  name: string
+  grade: string
+  gradeLabel: string
+  slot: string
+  slotLabel: string
+  jobLabel: string
+  attr: string
+  attrLabel: string
+  group: string
+  tiredness: number
+  shields: number
+  bonus: number
+  effective: number
+  timeReduceSeconds: number
+  count: number
+}
+
+interface TowerTeam {
+  winRate: number
+  timeReduceSeconds: number
+  cards: TowerTeamCard[]
+  base: number
+  cardsBonus: number
+  group: number
+  job: number
+  weak: number
+  resist: number
+  position: number
+  positionFull: number
+}
+
+interface TowerRecommendation {
+  floor: number
+  boss: boolean
+  baseRate: number
+  baseTimeSeconds: number
+  bufPoint: number
+  resist: string
+  resistLabel: string
+  penalty: number
+  weak: string
+  weakLabel: string
+  weakBonus: number
+  teams: TowerTeam[]
+  current?: TowerTeam | null
+  ownedSpecies: number
 }
 
 interface InventoryHolder {
