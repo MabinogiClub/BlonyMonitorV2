@@ -74,6 +74,8 @@ interface GoApp {
   GetAlwaysOnTop(): Promise<boolean>
   SetMaskSelfName(enabled: boolean): Promise<void>
   GetMaskSelfName(): Promise<boolean>
+  GetOBSOverlaySettings(): Promise<OBSOverlaySettings>
+  SetOBSOverlaySettings(settings: OBSOverlaySettings): Promise<OBSOverlaySettings>
   // 窗口大小
   SetWindowSize(width: number, height: number): Promise<void>
   GetWindowSize(): Promise<{ width: number; height: number }>
@@ -860,6 +862,18 @@ interface UploadSettings {
 interface DPSRefreshSettings {
   backendIntervalMs: number
   frontendIntervalMs: number
+}
+
+interface OBSOverlaySettings {
+  enabled: boolean
+  maxVisible: number
+  layout: string
+  alignX: string
+  alignY: string
+  lifetimeSec: number
+  url: string
+  running: boolean
+  error: string
 }
 
 interface RankingParticipation {

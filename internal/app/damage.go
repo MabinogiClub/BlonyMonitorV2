@@ -29,6 +29,7 @@ func (a *App) addDamage(attackerId, targetId uint64, skillId uint16, damage floa
 	var shouldTriggerTargetTimer bool
 	var record DamageRecord
 	var pendingAdjusted []DamageRecord
+	var obsHit *obsSkillEvent
 
 	// 在锁内完成所有数据更新
 	a.mu.Lock()
@@ -245,6 +246,16 @@ func (a *App) addDamage(attackerId, targetId uint64, skillId uint16, damage floa
 		a.eventLogs = a.eventLogs[len(a.eventLogs)-500:]
 	}
 
+	if effectiveDamage > 0 && a.selfId != "" && sourceAttackerIdStr == a.selfId && a.obsHasViewers() {
+		obsHit = &obsSkillEvent{
+			SkillID: int(skillId),
+			Name:    displayOBSSkillName(int(skillId), a.getSkillNameUnsafe(int(skillId))),
+			Damage:  effectiveDamage,
+			Crit:    isCritical,
+			Seq:     record.Seq,
+		}
+	}
+
 	// 释放锁
 	pendingAdjusted = a.resolvePendingBossHPDamageWindowUnsafe(targetIdStr, a.damageSeq)
 	a.mu.Unlock()
@@ -263,6 +274,9 @@ func (a *App) addDamage(attackerId, targetId uint64, skillId uint16, damage floa
 		for _, adjustedRecord := range pendingAdjusted {
 			runtime.EventsEmit(a.ctx, "damage", adjustedRecord)
 		}
+	}
+	if obsHit != nil {
+		a.publishOBSSkill(obsHit)
 	}
 }
 

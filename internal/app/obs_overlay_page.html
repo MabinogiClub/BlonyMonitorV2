@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blony 技能队列</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+    color: #f4f7ff;
+    font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  }
+
+  #queue {
+    box-sizing: border-box;
+    display: flex;
+    height: 100%;
+    padding: 16px;
+    gap: 10px;
+  }
+
+  #queue[data-layout="vertical"] { flex-direction: column; }
+  #queue[data-layout="horizontal"] { flex-direction: row; align-content: flex-end; }
+
+  #queue[data-layout="vertical"][data-align-x="left"] { align-items: flex-start; }
+  #queue[data-layout="vertical"][data-align-x="center"] { align-items: center; }
+  #queue[data-layout="vertical"][data-align-x="right"] { align-items: flex-end; }
+  #queue[data-layout="vertical"][data-align-y="top"] { justify-content: flex-start; }
+  #queue[data-layout="vertical"][data-align-y="center"] { justify-content: center; }
+  #queue[data-layout="vertical"][data-align-y="bottom"] { justify-content: flex-end; }
+
+  #queue[data-layout="horizontal"][data-align-x="left"] { justify-content: flex-start; }
+  #queue[data-layout="horizontal"][data-align-x="center"] { justify-content: center; }
+  #queue[data-layout="horizontal"][data-align-x="right"] { justify-content: flex-end; }
+  #queue[data-layout="horizontal"][data-align-y="top"] { align-items: flex-start; }
+  #queue[data-layout="horizontal"][data-align-y="center"] { align-items: center; }
+  #queue[data-layout="horizontal"][data-align-y="bottom"] { align-items: flex-end; }
+
+  #slash {
+    position: fixed;
+    width: 160px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(126, 231, 255, 0));
+    opacity: 0;
+    pointer-events: none;
+    filter: drop-shadow(0 0 6px rgba(126, 231, 255, 0.8));
+  }
+
+  #slash.go { animation: slash 0.48s ease; }
+
+  .card {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    box-sizing: border-box;
+    overflow: hidden;
+    border-radius: 16px;
+    border: 1px solid rgba(170, 198, 255, 0.28);
+    background: linear-gradient(105deg, rgba(8, 12, 28, 0.9), rgba(18, 26, 52, 0.74));
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    transition: max-width 0.34s ease, max-height 0.34s ease, opacity 0.28s ease, padding 0.34s ease, margin 0.34s ease;
+  }
+
+  .card::before {
+    content: "";
+    position: absolute;
+    border-radius: 3px;
+    background: linear-gradient(180deg, #8af3ff, #8d7bff);
+  }
+
+  #queue[data-layout="vertical"] .card {
+    flex-direction: row;
+    gap: 10px;
+    max-width: 320px;
+    max-height: 76px;
+    padding: 8px 14px 8px 10px;
+  }
+
+  #queue[data-layout="vertical"] .card::before {
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+  }
+
+  #queue[data-layout="horizontal"] .card {
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    max-width: 200px;
+    max-height: 132px;
+    padding: 8px 10px 8px;
+  }
+
+  #queue[data-layout="horizontal"] .card::before {
+    left: 10px;
+    right: 10px;
+    top: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #8af3ff, #8d7bff);
+  }
+
+  .card.crit {
+    border-color: rgba(255, 208, 110, 0.62);
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.42),
+      0 0 22px rgba(255, 186, 70, 0.28),
+      inset 0 1px 0 rgba(255, 236, 190, 0.28);
+  }
+
+  .card.crit::before { background: linear-gradient(180deg, #ffe7a3, #ff8a3d); }
+  #queue[data-layout="horizontal"] .card.crit::before { background: linear-gradient(90deg, #ffe7a3, #ff8a3d); }
+
+  .card.enter { animation: card-in 0.5s cubic-bezier(0.16, 0.84, 0.3, 1) both; }
+
+  .card.leaving {
+    max-width: 0;
+    max-height: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    transform: scale(0.92);
+    transition:
+      max-width 0.34s ease,
+      max-height 0.34s ease,
+      opacity 0.26s ease,
+      transform 0.34s ease,
+      padding 0.34s ease,
+      margin 0.34s ease;
+  }
+
+  .icon-wrap {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 auto;
+  }
+
+  .icon-wrap img {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+
+  .card.enter .icon-wrap img { animation: icon-in 0.5s cubic-bezier(0.16, 0.84, 0.3, 1) both; }
+
+  .ring {
+    position: absolute;
+    inset: -4px;
+    border-radius: 16px;
+    border: 2px solid rgba(150, 230, 255, 0.85);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .card.crit .ring { border-color: rgba(255, 214, 120, 0.95); }
+  .card.enter .ring { animation: ring-out 0.62s ease-out both; }
+
+  .info {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+
+  #queue[data-layout="vertical"] .info { align-items: flex-start; }
+  #queue[data-layout="horizontal"] .info { align-items: center; }
+
+  .sub {
+    display: flex;
+    gap: 4px;
+    margin-top: 3px;
+  }
+
+  .sub:empty { display: none; }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #d5def2;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+
+  .tag.crit-tag {
+    background: rgba(255, 196, 80, 0.18);
+    color: #ffd56a;
+  }
+
+  .dmg {
+    font-family: Bahnschrift, "Segoe UI", sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    line-height: 1;
+    white-space: nowrap;
+    color: #f7fbff;
+    text-shadow: 0 0 12px rgba(140, 196, 255, 0.45);
+  }
+
+  #queue[data-layout="horizontal"] .dmg { font-size: 15px; }
+
+  .card.crit .dmg {
+    color: #ffe08a;
+    text-shadow: 0 0 14px rgba(255, 196, 80, 0.55);
+  }
+
+  .dmg.bump { animation: dmg-pop 0.38s cubic-bezier(0.16, 0.84, 0.3, 1); }
+
+  .sweep {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 32%, rgba(255, 255, 255, 0.38) 50%, transparent 68%);
+    transform: translateX(-130%);
+    pointer-events: none;
+  }
+
+  .card.enter .sweep { animation: sweep 0.72s ease both; }
+
+  @keyframes card-in {
+    0% { opacity: 0; transform: translateY(10px) scale(0.84); }
+    68% { opacity: 1; transform: translateY(-2px) scale(1.04); }
+    100% { opacity: 1; transform: none; }
+  }
+
+  @keyframes icon-in {
+    0% { transform: scale(0.35) rotate(-16deg); }
+    68% { transform: scale(1.1) rotate(3deg); }
+    100% { transform: none; }
+  }
+
+  @keyframes ring-out {
+    0% { opacity: 0.9; transform: scale(0.7); }
+    100% { opacity: 0; transform: scale(1.45); }
+  }
+
+  @keyframes sweep {
+    0% { transform: translateX(-130%); }
+    100% { transform: translateX(130%); }
+  }
+
+  @keyframes dmg-pop {
+    0% { transform: scale(1.35); filter: brightness(1.6); }
+    100% { transform: scale(1); filter: none; }
+  }
+
+  @keyframes slash {
+    0% { opacity: 0; transform: translateX(-20px) scaleX(0.4); }
+    25% { opacity: 1; }
+    100% { opacity: 0; transform: translateX(120px) scaleX(1); }
+  }
+</style>
+</head>
+<body>
+  <div id="slash"></div>
+  <div id="queue" data-layout="vertical" data-align-x="right" data-align-y="bottom"></div>
+  <script>
+    const state = {
+      maxVisible: 6,
+      idleMs: 10000,
+      mergeMs: 600,
+      layout: 'vertical',
+      alignX: 'right',
+      alignY: 'bottom',
+      items: [],
+      seq: 0
+    }
+
+    const queue = document.getElementById('queue')
+    const slash = document.getElementById('slash')
+
+    function formatDamage(value) {
+      const rounded = Math.round(Number(value) || 0)
+      return rounded.toLocaleString('zh-CN')
+    }
+
+    function findCard(id) {
+      return queue.querySelector('[data-id="' + id + '"]')
+    }
+
+    function fill(el, item) {
+      el.classList.toggle('crit', item.crit)
+      const dmg = el.querySelector('.dmg')
+      dmg.textContent = formatDamage(item.damage)
+      const sub = el.querySelector('.sub')
+      sub.replaceChildren()
+      if (item.crit) {
+        const tag = document.createElement('span')
+        tag.className = 'tag crit-tag'
+        tag.textContent = '暴击'
+        sub.appendChild(tag)
+      }
+      if (item.hits > 1) {
+        const tag = document.createElement('span')
+        tag.className = 'tag'
+        tag.textContent = item.hits + ' 段'
+        sub.appendChild(tag)
+      }
+      return dmg
+    }
+
+    function popDamage(dmg) {
+      dmg.classList.remove('bump')
+      void dmg.offsetWidth
+      dmg.classList.add('bump')
+    }
+
+    function flashAt(el) {
+      const rect = el.getBoundingClientRect()
+      slash.style.left = rect.left + 'px'
+      slash.style.top = (rect.top + rect.height / 2) + 'px'
+      slash.classList.remove('go')
+      void slash.offsetWidth
+      slash.classList.add('go')
+    }
+
+    function renderAdd(item) {
+      const el = document.createElement('article')
+      el.className = 'card enter'
+      el.dataset.id = String(item.id)
+      el.innerHTML =
+        '<div class="icon-wrap"><img alt=""><span class="ring"></span></div>' +
+        '<div class="info"><div class="dmg"></div><div class="sub"></div></div>' +
+        '<span class="sweep"></span>'
+      el.querySelector('img').src = '/icon/' + encodeURIComponent(item.skillId)
+      fill(el, item)
+      queue.appendChild(el)
+      flashAt(el)
+    }
+
+    function renderUpdate(item) {
+      const el = findCard(item.id)
+      if (!el) {
+        renderAdd(item)
+        return
+      }
+      popDamage(fill(el, item))
+    }
+
+    function dismiss(item) {
+      const el = findCard(item.id)
+      if (!el) return
+      el.classList.remove('enter')
+      el.classList.add('leaving')
+      const remove = () => el.remove()
+      el.addEventListener('transitionend', (event) => {
+        if (event.propertyName === 'max-height' || event.propertyName === 'max-width') remove()
+      })
+      setTimeout(remove, 420)
+    }
+
+    function drop(item) {
+      if (item.removed) return
+      item.removed = true
+      clearTimeout(item.timer)
+      const index = state.items.indexOf(item)
+      if (index >= 0) state.items.splice(index, 1)
+      dismiss(item)
+    }
+
+    function arm(item) {
+      clearTimeout(item.timer)
+      const remain = state.idleMs - (performance.now() - item.born)
+      if (remain <= 0) {
+        drop(item)
+        return
+      }
+      item.timer = setTimeout(() => drop(item), remain)
+    }
+
+    function rearmAll() {
+      state.items.slice().forEach((item) => {
+        if (!item.removed) arm(item)
+      })
+    }
+
+    function trim() {
+      while (state.items.length > state.maxVisible) {
+        drop(state.items[0])
+      }
+    }
+
+    function clearAll() {
+      while (state.items.length > 0) drop(state.items[0])
+    }
+
+    function applyPlacement() {
+      queue.dataset.layout = state.layout
+      queue.dataset.alignX = state.alignX
+      queue.dataset.alignY = state.alignY
+    }
+
+    function applyPreviewQuery() {
+      if (!new URLSearchParams(location.search).has('preview')) return
+      const query = new URLSearchParams(location.search)
+      state.idleMs = 20000
+      if (query.get('layout') === 'horizontal' || query.get('layout') === 'vertical') {
+        state.layout = query.get('layout')
+      }
+      if (query.get('alignX') === 'left' || query.get('alignX') === 'center' || query.get('alignX') === 'right') {
+        state.alignX = query.get('alignX')
+      }
+      if (query.get('alignY') === 'top' || query.get('alignY') === 'center' || query.get('alignY') === 'bottom') {
+        state.alignY = query.get('alignY')
+      }
+    }
+
+    function applyConfig(config) {
+      const maxVisible = Number(config.maxVisible)
+      const idleMs = Number(config.idleMs)
+      const mergeMs = Number(config.mergeMs)
+      if (maxVisible >= 1) state.maxVisible = Math.min(20, Math.round(maxVisible))
+      if (idleMs >= 500) state.idleMs = idleMs
+      if (mergeMs >= 100) state.mergeMs = mergeMs
+      if (config.layout === 'horizontal' || config.layout === 'vertical') state.layout = config.layout
+      if (config.alignX === 'left' || config.alignX === 'center' || config.alignX === 'right') state.alignX = config.alignX
+      if (config.alignY === 'top' || config.alignY === 'center' || config.alignY === 'bottom') state.alignY = config.alignY
+      applyPreviewQuery()
+      applyPlacement()
+      rearmAll()
+      trim()
+    }
+
+    function onHit(hit) {
+      const now = performance.now()
+      const last = state.items[state.items.length - 1]
+      if (last && !last.removed && last.skillId === hit.skillId && now - last.touched < state.mergeMs) {
+        last.damage += Number(hit.damage) || 0
+        last.hits += 1
+        last.crit = last.crit || !!hit.crit
+        last.touched = now
+        renderUpdate(last)
+        return
+      }
+      const item = {
+        id: ++state.seq,
+        skillId: hit.skillId,
+        damage: Number(hit.damage) || 0,
+        crit: !!hit.crit,
+        hits: 1,
+        touched: now,
+        born: now,
+        removed: false,
+        timer: 0
+      }
+      state.items.push(item)
+      renderAdd(item)
+      arm(item)
+      trim()
+    }
+
+    function runPreview() {
+      const samples = [
+        { delay: 250, skillId: 1, damage: 2360, crit: false },
+        { delay: 430, skillId: 1, damage: 1880, crit: true },
+        { delay: 1000, skillId: 3, damage: 86420000, crit: true },
+        { delay: 1550, skillId: 4, damage: 100000000, crit: false },
+        { delay: 2100, skillId: 5, damage: 28660, crit: true }
+      ]
+      samples.forEach((hit) => {
+        window.setTimeout(() => onHit(hit), hit.delay)
+      })
+    }
+
+    function connect() {
+      const source = new EventSource('/events')
+      source.addEventListener('config', (event) => {
+        applyConfig(JSON.parse(event.data))
+      })
+      source.addEventListener('hit', (event) => {
+        onHit(JSON.parse(event.data))
+      })
+      source.addEventListener('clear', () => {
+        clearAll()
+      })
+    }
+
+    applyPlacement()
+    connect()
+    if (new URLSearchParams(location.search).has('preview')) {
+      applyPreviewQuery()
+      applyPlacement()
+      runPreview()
+    }
+  </script>
+</body>
+</html>

@@ -66,6 +66,17 @@ const rankingSectionRef = ref<HTMLElement | null>(null)
 const analysisLogEnabled = ref(false)
 const analysisLogPath = ref('')
 const analysisLogSaving = ref(false)
+
+const obsEnabled = ref(false)
+const obsMaxVisible = ref(6)
+const obsLayout = ref<'vertical' | 'horizontal'>('vertical')
+const obsAlignX = ref<'left' | 'center' | 'right'>('right')
+const obsAlignY = ref<'top' | 'center' | 'bottom'>('bottom')
+const obsLifetimeSec = ref(10)
+const obsURL = ref('')
+const obsError = ref('')
+const obsSaving = ref(false)
+const obsCopied = ref(false)
 const backendRefreshInterval = ref(100)
 const frontendRefreshInterval = ref(200)
 const refreshSettingsSaving = ref(false)
@@ -197,6 +208,155 @@ async function handleMaskSelfNameChange(event: Event) {
     target.checked = maskSelfName.value
     console.error('设置主显角色脱敏失败:', err)
   }
+}
+
+function applyOBSOverlaySettings(settings: OBSOverlaySettings) {
+  obsEnabled.value = settings.enabled
+  obsMaxVisible.value = settings.maxVisible || 6
+  obsLayout.value = settings.layout === 'horizontal' ? 'horizontal' : 'vertical'
+  obsAlignX.value = settings.alignX === 'left' || settings.alignX === 'center' ? settings.alignX : 'right'
+  obsAlignY.value = settings.alignY === 'top' || settings.alignY === 'center' ? settings.alignY : 'bottom'
+  obsLifetimeSec.value = settings.lifetimeSec >= 1 && settings.lifetimeSec <= 60 ? settings.lifetimeSec : 10
+  obsURL.value = settings.running ? settings.url : ''
+  obsError.value = settings.error || ''
+}
+
+async function loadOBSOverlaySettings() {
+  try {
+    applyOBSOverlaySettings(await api.getOBSOverlaySettings())
+  } catch (err) {
+    console.error('加载 OBS 技能队列设置失败:', err)
+  }
+}
+
+async function saveOBSOverlaySettings() {
+  obsSaving.value = true
+  try {
+    const settings = await api.setOBSOverlaySettings({
+      enabled: obsEnabled.value,
+      maxVisible: obsMaxVisible.value,
+      layout: obsLayout.value,
+      alignX: obsAlignX.value,
+      alignY: obsAlignY.value,
+      lifetimeSec: obsLifetimeSec.value,
+      url: '',
+      running: false,
+      error: '',
+    })
+    applyOBSOverlaySettings(settings)
+  } finally {
+    obsSaving.value = false
+  }
+}
+
+async function handleOBSEnabledChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  const previous = obsEnabled.value
+  obsEnabled.value = target.checked
+  try {
+    await saveOBSOverlaySettings()
+  } catch (err) {
+    obsEnabled.value = previous
+    target.checked = previous
+    console.error('设置 OBS 技能队列失败:', err)
+  }
+}
+
+async function handleOBSMaxChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  const previous = obsMaxVisible.value
+  let nextValue = Math.round(Number(target.value))
+  if (!Number.isFinite(nextValue) || nextValue < 1) nextValue = 6
+  if (nextValue > 20) nextValue = 20
+  obsMaxVisible.value = nextValue
+  target.value = String(nextValue)
+  try {
+    await saveOBSOverlaySettings()
+  } catch (err) {
+    obsMaxVisible.value = previous
+    target.value = String(previous)
+    console.error('设置 OBS 技能队列条数失败:', err)
+  }
+}
+
+async function handleOBSLifetimeChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  const previous = obsLifetimeSec.value
+  let nextValue = Math.round(Number(target.value))
+  if (!Number.isFinite(nextValue) || nextValue < 1) nextValue = 10
+  if (nextValue > 60) nextValue = 60
+  obsLifetimeSec.value = nextValue
+  target.value = String(nextValue)
+  try {
+    await saveOBSOverlaySettings()
+  } catch (err) {
+    obsLifetimeSec.value = previous
+    target.value = String(previous)
+    console.error('设置 OBS 技能停留时间失败:', err)
+  }
+}
+
+async function handleOBSLayoutChange(event: Event) {
+  const target = event.target as HTMLSelectElement
+  const previous = obsLayout.value
+  const nextValue = target.value === 'horizontal' ? 'horizontal' : 'vertical'
+  obsLayout.value = nextValue
+  try {
+    await saveOBSOverlaySettings()
+  } catch (err) {
+    obsLayout.value = previous
+    target.value = previous
+    console.error('设置 OBS 排列失败:', err)
+  }
+}
+
+async function handleOBSAlignXChange(event: Event) {
+  const target = event.target as HTMLSelectElement
+  const previous = obsAlignX.value
+  const nextValue = target.value === 'left' || target.value === 'center' ? target.value : 'right'
+  obsAlignX.value = nextValue
+  try {
+    await saveOBSOverlaySettings()
+  } catch (err) {
+    obsAlignX.value = previous
+    target.value = previous
+    console.error('设置 OBS 左右对齐失败:', err)
+  }
+}
+
+async function handleOBSAlignYChange(event: Event) {
+  const target = event.target as HTMLSelectElement
+  const previous = obsAlignY.value
+  const nextValue = target.value === 'top' || target.value === 'center' ? target.value : 'bottom'
+  obsAlignY.value = nextValue
+  try {
+    await saveOBSOverlaySettings()
+  } catch (err) {
+    obsAlignY.value = previous
+    target.value = previous
+    console.error('设置 OBS 上下对齐失败:', err)
+  }
+}
+
+function selectOBSURL(event: Event) {
+  const input = event.target as HTMLInputElement
+  input.select()
+}
+
+async function copyOBSURL() {
+  if (!obsURL.value) return
+  try {
+    await navigator.clipboard.writeText(obsURL.value)
+  } catch {
+    const input = document.getElementById('obsOverlayUrl') as HTMLInputElement | null
+    input?.focus()
+    input?.select()
+    document.execCommand('copy')
+  }
+  obsCopied.value = true
+  window.setTimeout(() => {
+    obsCopied.value = false
+  }, 1500)
 }
 
 function handleSoundVolumeInput(event: Event) {
@@ -544,6 +704,7 @@ watch(() => props.visible, (newVal) => {
     loadOpacity()
     loadSoundVolume()
     loadMaskSelfName()
+    loadOBSOverlaySettings()
     loadChannelSettings()
     loadUploadSettings()
     loadAnalysisLogSettings()
@@ -661,6 +822,99 @@ watch(() => appStore.selfInfo?.id, (newID, oldID) => {
               <span>{{ maskSelfName ? '已开启' : '关闭' }}</span>
             </label>
           </div>
+        </div>
+
+        <!-- 分割线 -->
+        <div class="setting-divider"></div>
+
+        <!-- OBS 技能队列 -->
+        <div class="setting-section">
+          <div class="section-header">
+            <div>
+              <h4>OBS 技能队列</h4>
+              <p class="setting-desc">给直播用的透明网页。开启后显示本机地址，在 OBS 里添加为浏览器源。只显示当前角色打出的技能图标和伤害。</p>
+            </div>
+          </div>
+          <div class="auto-detect-control">
+            <label class="auto-detect-label">
+              <input
+                type="checkbox"
+                :checked="obsEnabled"
+                :disabled="obsSaving"
+                @change="handleOBSEnabledChange"
+              >
+              <span>{{ obsEnabled ? '已开启' : '关闭' }}</span>
+            </label>
+          </div>
+          <label class="obs-max-field">
+            <span>最多显示</span>
+            <input
+              type="number"
+              min="1"
+              max="20"
+              :value="obsMaxVisible"
+              :disabled="obsSaving"
+              @change="handleOBSMaxChange"
+            >
+            <span>条（1–20，默认 6）</span>
+          </label>
+          <label class="obs-max-field">
+            <span>停留</span>
+            <input
+              type="number"
+              min="1"
+              max="60"
+              :value="obsLifetimeSec"
+              :disabled="obsSaving"
+              @change="handleOBSLifetimeChange"
+            >
+            <span>秒（1–60，默认 10）</span>
+          </label>
+          <div class="obs-option-grid">
+            <label class="obs-option-field">
+              <span>排列</span>
+              <select :value="obsLayout" :disabled="obsSaving" @change="handleOBSLayoutChange">
+                <option value="vertical">纵向</option>
+                <option value="horizontal">横向</option>
+              </select>
+            </label>
+            <label class="obs-option-field">
+              <span>左右对齐</span>
+              <select :value="obsAlignX" :disabled="obsSaving" @change="handleOBSAlignXChange">
+                <option value="left">靠左</option>
+                <option value="center">居中</option>
+                <option value="right">靠右</option>
+              </select>
+            </label>
+            <label class="obs-option-field">
+              <span>上下对齐</span>
+              <select :value="obsAlignY" :disabled="obsSaving" @change="handleOBSAlignYChange">
+                <option value="top">靠上</option>
+                <option value="center">居中</option>
+                <option value="bottom">靠下</option>
+              </select>
+            </label>
+          </div>
+          <p class="setting-desc obs-queue-note">
+            不显示技能名。纵向时伤害在图标右侧，横向时伤害和暴击、段数在图标下方。每条技能从出现起单独计时，到停留秒数后自己消失；改这个秒数会马上作用到已打开的页面。超过条数时，最早的一条先退场。默认贴在浏览器源的右下角。
+          </p>
+          <div v-if="obsEnabled && obsURL" class="obs-url-block">
+            <div class="obs-url-row">
+              <input
+                id="obsOverlayUrl"
+                class="obs-url-input"
+                type="text"
+                readonly
+                :value="obsURL"
+                @focus="selectOBSURL"
+              >
+              <button type="button" class="obs-copy-button" @click="copyOBSURL">
+                {{ obsCopied ? '已复制' : '复制' }}
+              </button>
+            </div>
+            <p class="setting-desc">OBS 浏览器源填这个地址，背景保持透明。纵向把源拉高，横向把源拉宽。地址末尾加上 ?preview=1 可以预览动画。</p>
+          </div>
+          <p v-else-if="obsEnabled && obsError" class="obs-error" role="status">{{ obsError }}</p>
         </div>
 
         <!-- 分割线 -->
@@ -1035,6 +1289,110 @@ watch(() => appStore.selfInfo?.id, (newID, oldID) => {
   line-height: 1.5;
 }
 
+.obs-max-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ddd;
+  font-size: 13px;
+
+  input {
+    width: 72px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    outline: none;
+    background: rgba(50, 50, 50, 0.9);
+    color: #fff;
+    font-size: 13px;
+
+    &:disabled {
+      opacity: 0.55;
+    }
+  }
+}
+
+.obs-queue-note {
+  margin-top: 10px;
+}
+
+.obs-option-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.obs-option-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  color: #ccc;
+  font-size: 12px;
+
+  select {
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    outline: none;
+    background: rgba(50, 50, 50, 0.9);
+    color: #fff;
+    font-size: 12px;
+
+    &:disabled {
+      opacity: 0.55;
+    }
+  }
+}
+
+.obs-url-block {
+  margin-top: 12px;
+}
+
+.obs-url-row {
+  display: flex;
+  gap: 8px;
+}
+
+.obs-url-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  outline: none;
+  background: rgba(50, 50, 50, 0.9);
+  color: #9fd0ff;
+  font-size: 12px;
+}
+
+.obs-copy-button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(66, 165, 245, 0.5);
+  border-radius: 4px;
+  background: transparent;
+  color: #64b5f6;
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(66, 165, 245, 0.1);
+  }
+}
+
+.obs-error {
+  margin: 10px 0 0;
+  color: #ffb74d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .analysis-log-path {
   overflow-wrap: anywhere;
   user-select: text;
@@ -1082,7 +1440,8 @@ watch(() => appStore.selfInfo?.id, (newID, oldID) => {
 }
 
 @media (max-width: 480px) {
-  .refresh-rate-grid {
+  .refresh-rate-grid,
+  .obs-option-grid {
     grid-template-columns: 1fr;
   }
 }

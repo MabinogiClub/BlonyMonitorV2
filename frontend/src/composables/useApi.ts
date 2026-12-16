@@ -930,6 +930,26 @@ export async function getMaskSelfName(): Promise<boolean> {
 }
 
 /**
+ * 获取 OBS 技能队列页面设置
+ */
+export async function getOBSOverlaySettings(): Promise<OBSOverlaySettings> {
+  if (!isWailsReady()) {
+    return { enabled: false, maxVisible: 6, layout: 'vertical', alignX: 'right', alignY: 'bottom', lifetimeSec: 10, url: '', running: false, error: '' }
+  }
+  return window.go.app.App.GetOBSOverlaySettings()
+}
+
+/**
+ * 保存 OBS 技能队列开关和最多显示条数
+ */
+export async function setOBSOverlaySettings(settings: OBSOverlaySettings): Promise<OBSOverlaySettings> {
+  if (!isWailsReady()) {
+    return { ...settings, url: '', running: false, error: '' }
+  }
+  return window.go.app.App.SetOBSOverlaySettings(settings)
+}
+
+/**
  * 设置窗口大小
  */
 export async function setWindowSize(width: number, height: number): Promise<void> {

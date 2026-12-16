@@ -106,6 +106,8 @@ type App struct {
 	damageFallback              atomic.Bool
 	alwaysOnTop                 bool
 	maskSelfName                bool
+	obsOnce                     sync.Once
+	obs                         atomic.Pointer[obsOverlay]
 	currentDungeon              *DungeonInfo
 	dungeonSaveName             string
 	dungeonChineseNameReceived  bool
@@ -213,6 +215,11 @@ func (a *App) Startup(ctx context.Context) {
 	a.dpsRefreshSettings = loadDPSRefreshSettings()
 	a.soundVolume.Store(int32(loadSoundVolume()))
 	a.maskSelfName = loadDisplaySettings().MaskSelfName
+	if overlay := a.obsOverlay(); overlay.wantEnabled() {
+		if err := overlay.start(); err != nil {
+			logger.Printf("[OBS] 启动技能队列页面失败: %v", err)
+		}
+	}
 	a.dpsUpdateThrottler = NewDPSUpdateThrottler(a, time.Duration(a.dpsRefreshSettings.BackendIntervalMS)*time.Millisecond)
 	a.attackerTimerMgr = NewAttackerTimerManager(a)
 	a.targetTimerMgr = NewTargetTimerManager(a)
@@ -269,6 +276,9 @@ func (a *App) Startup(ctx context.Context) {
 
 // Shutdown ???????
 func (a *App) Shutdown(ctx context.Context) {
+	if overlay := a.obs.Load(); overlay != nil {
+		overlay.stop()
+	}
 	a.shutdownSaveData()
 	// 战斗切换/手动保存现在是异步落盘，退出前等它们写完（网络上传不受影响，仍是后台）。
 	if !a.flushPendingSaves(5 * time.Second) {
@@ -303,6 +313,7 @@ func (a *App) Clear() {
 	a.mu.Unlock()
 
 	runtime.EventsEmit(a.ctx, "clear")
+	a.clearOBSOverlay()
 }
 
 // IsConnected ?????
@@ -427,12 +438,16 @@ func (a *App) GetSelfInfo() *SelfInfo {
 
 func (a *App) setSelfInfo(id, name string) {
 	a.mu.Lock()
-	if a.selfId != id {
+	changed := a.selfId != id
+	if changed {
 		a.accountID = a.characterAccounts[id]
 	}
 	a.selfId = id
 	a.selfName = name
 	a.mu.Unlock()
+	if changed {
+		a.clearOBSOverlay()
+	}
 
 	if a.buffTimerMgr != nil {
 		a.buffTimerMgr.SetSelfId(id)
